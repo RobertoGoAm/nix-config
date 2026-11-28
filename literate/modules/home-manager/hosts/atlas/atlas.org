@@ -193,40 +193,58 @@ it differs. Until the secret exists, nothing happens.
   '';
 #+end_src
 
-* The runners follow the mode
+* CI follows the mode
 
-atlas-mode's hook tells singularity's runners, through
-=make runners-mode= in the clone at =~/singularity=: =ci= in CI mode, and
-=interactive= while gaming or in AI mode, which takes no new jobs and lets the
-running ones finish.
+atlas runs runners for more than one project, and from more than one CI, so
+atlas-mode knows none of them. Its hook runs every executable in
+=~/.config/atlas-mode/hooks.d=, all at once, with the mode (=ci=, =gaming= or
+=ai=) and the reason. Each project puts its own there, to stop its runners
+taking new jobs outside CI mode and start them again in it; a project's hook
+may also wait for its own jobs before it returns.
 
 On the way into AI mode, atlas-mode reports atlas as free once the hook exits
-0, so the hook returns only when no job is running: each job runs as a
-=Runner.Worker= process, which the host sees inside the runners' containers.
-Without the target nothing stops new jobs, so the hook exits 3 and atlas-mode
-keeps waiting rather than say CI is done. Gaming doesn't wait, and without the
-target its jobs simply carry on beside the game.
+0, so the hook returns only when
+- every project's hook has exited 0;
+- no CI job is running, by the job processes below, whichever project or CI
+  they belong to; =Runner.Worker= is the one a GitHub Actions runner starts for
+  each job, inside its container, where the host sees it;
+- and when runners are there (=Runner.Listener=, any GitHub Actions runner) but
+  no hook is, it exits 3: nothing stops new jobs, so atlas-mode keeps waiting
+  rather than say CI is done.
+A CI whose jobs show no such process lists its own in =jobProcesses=, or waits
+for them in its hook.
 
 #+begin_src nix
-  xdg.configFile."atlas-mode/hook".source = pkgs.writeShellScript "atlas-mode-hook" ''
-    repo="$HOME/singularity"
-    case "$1" in
-      ci) mode=ci ;;
-      gaming | ai) mode=interactive ;;
-      *) exit 0 ;;
-    esac
-    if [ -f "$repo/Makefile" ] && make -C "$repo" -n runners-mode MODE="$mode" >/dev/null 2>&1; then
-      make -C "$repo" runners-mode MODE="$mode" || exit $?
-    elif [ "$1" = ai ]; then
-      echo "atlas-mode hook: no runners-mode in $repo, so CI can't be paused" >&2
-      exit 3
-    fi
-    if [ "$1" = ai ]; then
-      while pgrep -x Runner.Worker >/dev/null; do
+  xdg.configFile."atlas-mode/hook".source =
+    let
+      # A process per running job, and a process per runner, across every CI here
+      jobProcesses = [ "Runner.Worker" ];
+      runnerProcesses = [ "Runner.Listener" ];
+      running = names: lib.concatMapStringsSep " || " (n: "pgrep -x ${lib.escapeShellArg n} >/dev/null") names;
+    in
+    pkgs.writeShellScript "atlas-mode-hook" ''
+      mode=$1
+      why=$2
+      pids=""
+      for hook in "$HOME"/.config/atlas-mode/hooks.d/*; do
+        [ -f "$hook" ] && [ -x "$hook" ] || continue
+        "$hook" "$mode" "$why" &
+        pids="$pids $!"
+      done
+      status=0
+      for pid in $pids; do
+        wait "$pid" || status=$?
+      done
+      [ "$mode" = ai ] || exit "$status"
+      [ "$status" = 0 ] || exit "$status"
+      if [ -z "$pids" ] && { ${running runnerProcesses}; }; then
+        echo "atlas-mode hook: runners are here but no hook in hooks.d pauses them" >&2
+        exit 3
+      fi
+      while ${running jobProcesses}; do
         sleep 10
       done
-    fi
-  '';
+    '';
 #+end_src
 
 * Never asleep on its own

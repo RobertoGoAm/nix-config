@@ -17,10 +17,10 @@ Three modes:
 The daemon is the only one that decides. It keeps the mode in
 $XDG_RUNTIME_DIR/atlas-mode/mode and the reason beside it in why, takes
 `gaming` and `ci` from the request file there, and at each switch runs
-~/.config/atlas-mode/hook with the new mode and the reason. The runners live
-outside nix-config and hook in there. It waits for the hook only on the way into
-ai: the mode reads draining until the hook exits, so the hook should return once
-CI's jobs have finished. One that exits non-zero there couldn't pause CI, so
+~/.config/atlas-mode/hook with the new mode and the reason; home-manager's hook
+runs each CI project's own, from hooks.d beside it. It waits for the hook only on
+the way into ai: the mode reads draining until the hook exits, so the hook should
+return once CI's jobs have finished. One that exits non-zero there couldn't pause CI, so
 the mode stays draining and the hook runs again a minute later. Other hooks run
 without being waited for, and a switch stops a hook still running from the one
 before.
@@ -212,11 +212,13 @@ class Hook:
 
     def __init__(self):
         self.proc = None
+        self.reported = False
 
     def run(self, mode, why):
         self.stop()
         if os.access(hook, os.X_OK):
             self.proc = subprocess.Popen([hook, mode, why], start_new_session=True)
+            self.reported = False
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -232,7 +234,8 @@ class Hook:
         if self.proc is None:
             return 0
         code = self.proc.poll()
-        if code is not None and code != 0:
+        if code is not None and code != 0 and not self.reported:
+            self.reported = True
             log(f"hook exited {code}")
         return code
 
@@ -308,7 +311,7 @@ def daemon():
                     # The hook couldn't pause CI, so jobs may still be running
                     # or arriving: keep waiting, and try again in a minute.
                     retry = now + RETRY
-                    why = "CI can't be paused yet (no runners-mode in ~/singularity)"
+                    why = "CI can't be paused yet (no hook in hooks.d pauses its runners)"
                     if read_why() != why:
                         write(why_file, why)
                         notify(f"AI, still waiting: {why}.")
