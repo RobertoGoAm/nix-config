@@ -55,6 +55,12 @@ in
         "macmediakeyforwarder"
 #+end_src
 
+Moonlight streams games from atlas, whose Bazzite runs Sunshine as the host.
+
+#+begin_src nix
+        "moonlight"
+#+end_src
+
 * Office
 
 #+begin_src nix
