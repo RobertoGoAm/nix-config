@@ -66,24 +66,32 @@ systemctl --user status atlas-mode           # active
 The runners themselves are set up from singularity (`make runners-up`), with the App key in
 `~/.config/singularity/runners`.
 
-## CI, or gaming
+## CI, gaming, or AI
 
-atlas runs CI unless someone is playing. `atlas-mode`, a user service from the home-manager
-layer, decides which, keeps it in `$XDG_RUNTIME_DIR/atlas-ci/gaming`, and runs
-`~/.config/atlas-mode/hook gaming|ci <reason>` at each switch, which is where singularity's
-runners hook in:
+atlas runs CI unless something needs it more. `atlas-mode`, a user service from the
+home-manager layer, decides, keeps the mode in `$XDG_RUNTIME_DIR/atlas-mode/mode`, and runs
+`~/.config/atlas-mode/hook <mode> <reason>` at each switch, which is where singularity's runners
+hook in:
 
-- **Gaming starts** when an Xbox controller connects, which also opens Big Picture, or when a
-  Steam game starts.
-- **CI comes back** when Big Picture closes with no game running, when the game closes and no
-  other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps on its own.
+- **ci**, the default. AI work usually runs alongside the runners.
+- **gaming** starts when an Xbox controller connects, which also opens Big Picture, or when a
+  Steam game starts. CI comes back when Big Picture closes with no game running, when the game
+  closes and no other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps
+  on its own.
+- **ai** is asked for, for work that wants all of atlas: fine-tuning, image or video generation.
+  It waits for CI's running jobs to finish (the hook returns once they have), and nothing
+  automatic interrupts it, a controller included.
+
+```bash
+atlas-mode ai -- python train.py    # wait for CI to drain, run it, then back to CI
+atlas-mode ai                       # hold ai until...
+atlas-mode ci                       # ...this
+atlas-mode status
+journalctl --user -u atlas-mode -f  # each switch, and why
+```
 
 The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game does belongs on
 8-15 and 24-31.
-
-```bash
-journalctl --user -u atlas-mode -f         # each switch, and why
-```
 
 ## When the graphics card arrives
 

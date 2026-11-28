@@ -14,6 +14,11 @@
   user,
   ...
 }:
+let
+  atlasMode = pkgs.writeScriptBin "atlas-mode" (
+    "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ./atlas-mode.py
+  );
+in
 {
   home = {
     homeDirectory = "/home/${user}";
@@ -44,33 +49,39 @@
     age.keyFile = "${config.home.homeDirectory}/.config/sops/age/system_keys.txt";
   };
 
-  # CI until someone plays
+  # CI, gaming, or AI
 
-  # atlas spends its time running CI, and gaming takes it over on demand:
-  # switching on an Xbox controller opens Steam's Big Picture, and closing Big
-  # Picture, closing the game, or putting the computer to sleep hands it back to
-  # CI. =atlas-mode.py= holds the rules. It keeps the mode in one file,
-  # =$XDG_RUNTIME_DIR/atlas-ci/gaming=, and runs =~/.config/atlas-mode/hook=
-  # with the new mode at each switch. The runners are singularity's own compose
-  # stack, not nix-config's, so they hook in there: the hook is theirs to write.
-  # The file lives in the runtime directory, so a reboot always comes back in CI
-  # mode, and so does a restart of the service.
+  # atlas spends its time running CI, and gives way on demand. Switching on an
+  # Xbox controller opens Steam's Big Picture for gaming, and closing Big Picture,
+  # closing the game, or putting the computer to sleep hands it back to CI. AI
+  # work usually runs beside the runners; work that wants all of atlas, such as
+  # fine-tuning or image and video generation, asks for it with
+  # =atlas-mode ai -- <command>=, which waits for CI's running jobs to finish,
+  # runs the command, and hands atlas back to CI when it exits. =atlas-mode ai=
+  # and =atlas-mode ci= switch by hand.
+
+  # =atlas-mode.py= holds the rules. It keeps the mode in
+  # =$XDG_RUNTIME_DIR/atlas-mode/mode= and runs =~/.config/atlas-mode/hook= with
+  # the new mode at each switch. The runners are singularity's own compose stack,
+  # not nix-config's, so they hook in there: the hook is theirs to write, and on
+  # the way into ai it should return once the running jobs have finished. The
+  # daemon starts at boot through linger, so AI work over SSH needs nobody logged
+  # in, and reads the desktop's variables once KDE has started. The mode lives in
+  # the runtime directory, so a reboot always comes back in CI mode.
+
+  home.packages = [ atlasMode ];
 
   systemd.user.services.atlas-mode = {
-    Unit = {
-      Description = "atlas-mode: CI, or gaming while an Xbox controller or a Steam game is on";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
-    };
+    Unit.Description = "atlas-mode: CI, or gaming, or AI";
     Service = {
-      ExecStart = "${pkgs.python3}/bin/python3 ${./atlas-mode.py}";
-      ExecStopPost = "${pkgs.coreutils}/bin/rm -f %t/atlas-ci/gaming";
+      ExecStart = "${atlasMode}/bin/atlas-mode daemon";
+      ExecStopPost = "${pkgs.coreutils}/bin/rm -f %t/atlas-mode/mode";
       Restart = "always";
       RestartSec = 5;
-      # Steam, xdotool and notify-send are Bazzite's
+      # Steam, xdotool, notify-send and systemctl are Bazzite's
       Environment = [ "PATH=/usr/bin:/bin" ];
     };
-    Install.WantedBy = [ "graphical-session.target" ];
+    Install.WantedBy = [ "default.target" ];
   };
 
   # Where the runners' App key goes
