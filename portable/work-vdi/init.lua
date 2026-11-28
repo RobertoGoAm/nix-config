@@ -82,6 +82,46 @@ pcall(function()
   require("lspconfig.ui.windows").default_options.border = _border
 end)
 
+do
+  local function heading_colours()
+    for n = 1, 6 do
+      local fg
+      for _, name in ipairs({ "MarkviewHeading" .. n .. "Sign", "@markup.heading." .. n .. ".markdown", "Title" }) do
+        fg = vim.api.nvim_get_hl(0, { name = name, link = false }).fg
+        if fg then break end
+      end
+      vim.api.nvim_set_hl(0, "NotesHeading" .. n, { fg = fg, bold = true })
+    end
+  end
+  heading_colours()
+  vim.api.nvim_create_autocmd("ColorScheme", { callback = heading_colours })
+
+  local ns = vim.api.nvim_create_namespace("notes_heading_rules")
+  local rule = { string.rep("═", 400), string.rep("─", 400) }
+  local function rules(buf)
+    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
+    local fence = false
+    for i, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+      if line:match("^%s*```") or line:match("^%s*~~~") then
+        fence = not fence
+      elseif not fence then
+        local marks = line:match("^(#+)%s")
+        if marks and #marks <= 6 then
+          vim.api.nvim_buf_set_extmark(buf, ns, i - 1, 0, {
+            virt_text = { { rule[#marks == 1 and 1 or 2], "NotesHeading" .. #marks } },
+            virt_text_pos = "eol",
+          })
+        end
+      end
+    end
+  end
+  vim.api.nvim_create_autocmd({ "BufEnter", "TextChanged", "TextChangedI" }, {
+    callback = function(ev)
+      if vim.bo[ev.buf].filetype == "markdown" then rules(ev.buf) end
+    end,
+  })
+end
+
 vim.api.nvim_create_autocmd("FileType",{["command"]="setlocal nonumber norelativenumber foldcolumn=0 wrap linebreak breakindent",["pattern"]={"markdown","text","gitcommit"}})
 local lazypath=vim.fn.stdpath('data')..'/lazy/lazy.nvim'
 if not (vim.uv or vim.loop).fs_stat(lazypath) then
@@ -567,7 +607,7 @@ lualine.setup(config)
 
 end},
 {"OXY2DEV/markview.nvim",lazy=false,tag="v29.0.0",config=function()
-require("markview").setup({})
+require("markview").setup({["markdown"]={["headings"]={["enable"]=true,["heading_1"]={["hl"]="NotesHeading1",["icon"]="",["padding_left"]="══ ",["padding_right"]="",["sign"]=false,["style"]="label"},["heading_2"]={["hl"]="NotesHeading2",["icon"]="",["padding_left"]="── ",["padding_right"]="",["sign"]=false,["style"]="label"},["heading_3"]={["hl"]="NotesHeading3",["icon"]="",["padding_left"]="── ",["padding_right"]="",["sign"]=false,["style"]="label"},["heading_4"]={["hl"]="NotesHeading4",["icon"]="",["padding_left"]="── ",["padding_right"]="",["sign"]=false,["style"]="label"},["heading_5"]={["hl"]="NotesHeading5",["icon"]="",["padding_left"]="── ",["padding_right"]="",["sign"]=false,["style"]="label"},["heading_6"]={["hl"]="NotesHeading6",["icon"]="",["padding_left"]="── ",["padding_right"]="",["sign"]=false,["style"]="label"},["shift_width"]=0}},["preview"]={["hybrid_modes"]={"n","i"},["linewise_hybrid_mode"]=true,["modes"]={"n","no","c","i"}}})
 end},
 {"smoka7/multicursors.nvim",lazy=false,dependencies={"nvimtools/hydra.nvim"},commit="72225ea9e4443c3f4b9df91d0193e07c4ee8d382",config=function()
 require("multicursors").setup({})
