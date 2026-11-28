@@ -15,8 +15,10 @@ build variant="amd":
       nvidia) base=ghcr.io/ublue-os/bazzite-dx-nvidia:stable ;;
       *) echo "unknown variant {{ variant }}: amd or nvidia" >&2; exit 1 ;;
     esac
-    # Root's image store, which is the one bootc reads.
-    sudo podman build --pull=newer --build-arg "BASE_IMAGE=$base" --tag {{ image }} .
+    # Root's image store, which is the one bootc reads. Built on the host's network: Docker, on for
+    # the runners, sets forwarding to drop, which leaves podman's bridged build containers without
+    # DNS.
+    sudo podman build --pull=newer --network=host --build-arg "BASE_IMAGE=$base" --tag {{ image }} .
 
 switch variant="amd": (build variant)
     sudo bootc switch --transport containers-storage {{ image }}
