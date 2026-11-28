@@ -25,7 +25,7 @@
   ;; (mirrors keyd's `-0c45:fefe` and Karabiner's device-ignore). Replace the
   ;; placeholder names below with the real ones from `kanata --list` when enabling.
   macos-dev-names-exclude ("Bridge75")
-  linux-dev-names-exclude ("Bridge75")
+  linux-dev-names-exclude ("Bridge75" "libvirtualhid Keyboard")
 )
 
 (defsrc

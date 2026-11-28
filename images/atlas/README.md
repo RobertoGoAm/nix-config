@@ -32,7 +32,8 @@ images/atlas/provision.sh                  # the `atlas` SSH alias; or pass an a
 It confirms atlas's host key on first contact and restores the saved one, installs the Mac's key
 and passwordless sudo, builds and boots the atlas image, logs in to Tailscale with a single-use
 `tag:ci` auth key you paste (kept nowhere), runs `atlas-setup`, hands atlas its own secrets,
-installs Nix and home-manager, and turns Sunshine on with its saved settings and paired clients.
+installs Nix and home-manager, sets up keyd (Colemak and the nav and symbol layers, as Karabiner
+does on the Macs), and turns Sunshine on with its saved settings and paired clients.
 It asks before every reboot; if the TPM doesn't unlock the disk, type the passphrase at atlas.
 It never touches vulcan.
 

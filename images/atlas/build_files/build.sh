@@ -27,6 +27,9 @@ if [[ ${BASE_IMAGE:-} == *nvidia* ]]; then
   sed -i 's/^enabled=1/enabled=0/' /etc/yum.repos.d/nvidia-container-toolkit.repo
 fi
 
+# keyd, copied in from its own build stage (Containerfile); its config is home-manager's
+systemctl enable keyd.service
+
 # System files: atlas-setup, the one-time steps a running system needs, and SSH by key only
 cp -a /ctx/system_files/. /
 chmod 0755 /usr/bin/atlas-setup

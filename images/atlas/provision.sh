@@ -180,7 +180,13 @@ else
   at_long atlas-bootstrap 'cd ~/nix-config && ./bootstrap.sh atlas --no-secrets'
 fi
 
-# 8. Sunshine: its saved settings before its first start, and never a restart
+# 8. The keyboard: keyd's config from home-manager, once the image has keyd
+if at "command -v keyd >/dev/null"; then
+  say "keyd: Colemak and the layers"
+  at "~/.nix-profile/bin/keyd-setup" | tail -1
+fi
+
+# 9. Sunshine: its saved settings before its first start, and never a restart
 if ! at "systemctl --user is-enabled app-dev.lizardbyte.app.Sunshine >/dev/null 2>&1"; then
   if [[ -f $atlas_dir/sunshine.tar.age ]] && ! at "test -f ~/.var/app/dev.lizardbyte.app.Sunshine/config/sunshine/sunshine_state.json"; then
     say "Restoring Sunshine's settings and paired clients"

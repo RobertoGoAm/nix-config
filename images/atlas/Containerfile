@@ -5,12 +5,26 @@
 
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite-dx:stable
 
+# keyd, the key remapper home-manager's keyd-setup configures (Colemak and the nav and symbol
+# layers). Fedora doesn't package it, so it's built here from its release tarball, pinned by
+# checksum, in a stage of its own that keeps the compiler out of the image.
+FROM registry.fedoraproject.org/fedora:45 AS keyd
+ARG KEYD_VERSION=2.6.0
+ARG KEYD_SHA256=697089681915b89d9e98caf93d870dbd4abce768af8a647d54650a6a90744e26
+RUN dnf5 install -y gcc make && \
+    curl -fsSL -o /tmp/keyd.tar.gz "https://github.com/rvaiya/keyd/archive/refs/tags/v${KEYD_VERSION}.tar.gz" && \
+    echo "${KEYD_SHA256}  /tmp/keyd.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/keyd.tar.gz -C /tmp && \
+    make -C "/tmp/keyd-${KEYD_VERSION}" PREFIX=/usr && \
+    make -C "/tmp/keyd-${KEYD_VERSION}" install PREFIX=/usr DESTDIR=/out FORCE_SYSTEMD=1
+
 # The build script and system files, mounted for the build without being copied into the image
 FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
 FROM ${BASE_IMAGE}
+COPY --from=keyd /out/ /
 # Visible to build.sh, which adds NVIDIA's toolkit on the NVIDIA base only
 ARG BASE_IMAGE
 

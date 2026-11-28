@@ -225,6 +225,47 @@ file, as SELinux keeps sshd from reading one that links into the Nix store.
     '';
 #+end_src
 
+* The keyboard, as on the Macs
+
+keyd gives the Magic Keyboard Colemak and the nav and symbol layers that
+Karabiner gives the Macs: Caps held for =hnei= arrows, right Option for
+symbols, and the taps. The image builds keyd in; home-manager's =keyd-setup=
+writes its config to =/etc/keyd= and reloads it (provision.sh runs it).
+
+Three of the taps send shortcuts for the desktop to catch. KDE already takes
+Meta+Tab, which a right-Shift tap sends, for switching windows; the other two
+are bound here: a left-Cmd tap's Ctrl+Alt+W opens Present Windows, the
+analog of Raycast's window switcher, and Esc's Hyper+Space opens KRunner, the
+launcher. Each is added beside KDE's own keys, which stay, and only when
+missing. KDE reads them at the next login.
+
+#+begin_src nix
+  home.activation.atlasKdeShortcuts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+      file=kglobalshortcutsrc
+      tab=$(printf '\t')
+      # with KEYS: the key list plus EXTRA, unless it's there already
+      with() {
+        case "$tab$1$tab" in
+          *"$tab$2$tab"*) printf '%s' "$1" ;;
+          *) printf '%s' "$1$tab$2" ;;
+        esac
+      }
+      # KWin's entries read "keys,default keys,name"
+      current=$(kreadconfig6 --file "$file" --group kwin --key Expose)
+      default="Ctrl+F9''${tab}Meta+F9"
+      keys=$(with "''${current%%,*}" "Ctrl+Alt+W")
+      [ -n "''${current%%,*}" ] || keys=$(with "$default" "Ctrl+Alt+W")
+      want="$keys,$default,Toggle Present Windows (Current desktop)"
+      [ "$current" = "$want" ] || run kwriteconfig6 --file "$file" --group kwin --key Expose "$want"
+      # A service's entry is the keys alone
+      current=$(kreadconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch)
+      keys=$(with "''${current:-Alt+Space''${tab}Alt+F2''${tab}Search}" "Meta+Ctrl+Alt+Shift+Space")
+      [ "$current" = "$keys" ] || run kwriteconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch "$keys"
+    fi
+  '';
+#+end_src
+
 * Modules
 
 The command line and the security tooling only. The desktop is Bazzite's KDE,
@@ -235,6 +276,7 @@ and games come from Steam, not from Nix.
     inputs.nixvim.homeModules.nixvim
     inputs.sops-nix.homeManagerModules.sops
     ../../features/cli
+    ../../features/productivity/keyd
     ../../features/security
   ]
   ++ (
