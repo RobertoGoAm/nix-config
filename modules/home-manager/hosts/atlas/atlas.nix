@@ -297,6 +297,15 @@ in
     fi
   '';
 
+  # No Serena
+
+  # The shared Claude module installs Serena through uv on every switch, and on
+  # atlas that fails every time: one of its dependencies compiles C, and Bazzite
+  # ships no compiler, nor should a CI host. Atlas skips the install, and Serena's
+  # hooks, which exit when its binary is missing, stay inert.
+
+  home.activation.serenaTools = lib.mkForce (lib.hm.dag.entryAfter [ "writeBoundary" ] "");
+
   # Modules
 
   # The command line, the development tools a terminal needs (git, nvim with the
