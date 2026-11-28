@@ -198,7 +198,14 @@ it differs. Until the secret exists, nothing happens.
 atlas-mode's hook tells singularity's runners, through
 =make runners-mode= in the clone at =~/singularity=: =ci= in CI mode, and
 =interactive= while gaming or in AI mode, which takes no new jobs and lets the
-running ones finish. Until the clone has that target, the hook does nothing.
+running ones finish.
+
+On the way into AI mode, atlas-mode reports atlas as free once the hook exits
+0, so the hook returns only when no job is running: each job runs as a
+=Runner.Worker= process, which the host sees inside the runners' containers.
+Without the target nothing stops new jobs, so the hook exits 3 and atlas-mode
+keeps waiting rather than say CI is done. Gaming doesn't wait, and without the
+target its jobs simply carry on beside the game.
 
 #+begin_src nix
   xdg.configFile."atlas-mode/hook".source = pkgs.writeShellScript "atlas-mode-hook" ''
@@ -208,9 +215,17 @@ running ones finish. Until the clone has that target, the hook does nothing.
       gaming | ai) mode=interactive ;;
       *) exit 0 ;;
     esac
-    [ -f "$repo/Makefile" ] || exit 0
-    make -C "$repo" -n runners-mode MODE="$mode" >/dev/null 2>&1 || exit 0
-    exec make -C "$repo" runners-mode MODE="$mode"
+    if [ -f "$repo/Makefile" ] && make -C "$repo" -n runners-mode MODE="$mode" >/dev/null 2>&1; then
+      make -C "$repo" runners-mode MODE="$mode" || exit $?
+    elif [ "$1" = ai ]; then
+      echo "atlas-mode hook: no runners-mode in $repo, so CI can't be paused" >&2
+      exit 3
+    fi
+    if [ "$1" = ai ]; then
+      while pgrep -x Runner.Worker >/dev/null; do
+        sleep 10
+      done
+    fi
   '';
 #+end_src
 

@@ -20,8 +20,10 @@ $XDG_RUNTIME_DIR/atlas-mode/mode and the reason beside it in why, takes
 ~/.config/atlas-mode/hook with the new mode and the reason. The runners live
 outside nix-config and hook in there. It waits for the hook only on the way into
 ai: the mode reads draining until the hook exits, so the hook should return once
-CI's jobs have finished. Other hooks run without being waited for, and a switch
-stops a hook still running from the one before.
+CI's jobs have finished. One that exits non-zero there couldn't pause CI, so
+the mode stays draining and the hook runs again a minute later. Other hooks run
+without being waited for, and a switch stops a hook still running from the one
+before.
 
 Gaming starts when an Xbox controller connects, which also opens Big Picture,
 or when a Steam game starts. CI resumes when atlas wakes from sleep, when Big
@@ -42,6 +44,7 @@ import sys
 import time
 
 POLL = 2
+RETRY = 60  # seconds between tries of a hook that couldn't pause CI
 GRACE = int(os.environ.get("ATLAS_MODE_GRACE", "90"))
 BIG_PICTURE_TIMEOUT = 60
 # Microsoft's USB vendor ID, which Xbox controllers report over USB, the
@@ -275,7 +278,7 @@ def daemon():
     mode = "ai" if ai_holders() else "ci"
     switch(mode, "atlas-mode started")
     had_pad, had_game = controller(), game()
-    since = seen_picture = played = ended = None
+    since = seen_picture = played = ended = retry = None
 
     while True:
         time.sleep(POLL)
@@ -286,6 +289,8 @@ def daemon():
         looking = mode == "gaming" or (pad and not had_pad) or wanted == "gaming"
         picture = big_picture() if looking else False
         now = time.monotonic()
+        if mode != "ai":
+            retry = None
 
         if mode == "ai":
             if wanted == "gaming":
@@ -293,10 +298,23 @@ def daemon():
             if not held:
                 mode = "ci"
                 switch(mode, "AI work finished")
-            elif read_mode() == "draining" and hooks.finished() is not None:
-                write_mode("ai")
-                log("ai: CI has made room")
-                notify("AI: CI's jobs are done; atlas is yours.")
+            elif read_mode() == "draining":
+                code = hooks.finished()
+                if code == 0:
+                    write_mode("ai")
+                    log("ai: CI has made room")
+                    notify("AI: CI's jobs are done; atlas is yours.")
+                elif code is not None and retry is None:
+                    # The hook couldn't pause CI, so jobs may still be running
+                    # or arriving: keep waiting, and try again in a minute.
+                    retry = now + RETRY
+                    why = "CI can't be paused yet (no runners-mode in ~/singularity)"
+                    if read_why() != why:
+                        write(why_file, why)
+                        notify(f"AI, still waiting: {why}.")
+                elif retry is not None and now >= retry:
+                    retry = None
+                    hooks.run("ai", read_why())
         elif held:
             mode = "ai"
             switch(mode, "asked for")
