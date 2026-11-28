@@ -263,6 +263,35 @@ Activating another project from one session switches it for every session on
 that server; the SessionStart hook only ever activates the project the server
 was started for.
 
+Every host installs the same Serena release, and activation brings =~/.local/bin= to it.
+
+#+begin_src nix
+  serenaVersion = "2.1.0";
+#+end_src
+
+Each Serena hook runs only where Serena can answer: its binary is installed and a
+=serena= MCP server is registered for the session, user-wide or for the project,
+in Claude's configuration or the project's =.mcp.json=. Elsewhere it does nothing,
+so a host without the server never sends agents toward tools they do not have.
+
+#+begin_src nix
+  serenaHook = pkgs.writeShellScript "serena-hook" ''
+    h="$HOME/.local/bin/serena-hooks"
+    [ -x "$h" ] || exit 0
+    config="''${CLAUDE_CONFIG_DIR:-$HOME}/.claude.json"
+    project="''${CLAUDE_PROJECT_DIR:-$PWD}"
+    registered=false
+    if [ -f "$config" ] && ${pkgs.jq}/bin/jq -e --arg p "$project" \
+      '(.mcpServers.serena != null) or (.projects[$p].mcpServers.serena != null)' "$config" >/dev/null 2>&1; then
+      registered=true
+    elif [ -f "$project/.mcp.json" ] && ${pkgs.jq}/bin/jq -e '.mcpServers.serena != null' "$project/.mcp.json" >/dev/null 2>&1; then
+      registered=true
+    fi
+    [ "$registered" = true ] || exit 0
+    exec "$h" "$@"
+  '';
+#+end_src
+
 #+begin_src nix
   serena-shared = pkgs.writeShellApplication {
     name = "serena-shared";
@@ -1602,7 +1631,7 @@ itself.
             hooks = [
               {
                 type = "command";
-                command = "serena-hooks remind --client=claude-code";
+                command = "${serenaHook} remind --client=claude-code";
                 description = "Serena: general drift-prevention reminder before every tool use";
               }
             ];
@@ -1612,7 +1641,7 @@ itself.
             hooks = [
               {
                 type = "command";
-                command = "serena-hooks auto-approve --client=claude-code";
+                command = "${serenaHook} auto-approve --client=claude-code";
                 description = "Serena: auto-approve safe Serena MCP tool calls";
               }
             ];
@@ -1624,7 +1653,7 @@ itself.
             hooks = [
               {
                 type = "command";
-                command = "serena-hooks activate --client=claude-code";
+                command = "${serenaHook} activate --client=claude-code";
                 description = "Serena: prompt project activation at session start";
               }
             ];
@@ -1636,7 +1665,7 @@ itself.
             hooks = [
               {
                 type = "command";
-                command = "serena-hooks cleanup --client=claude-code";
+                command = "${serenaHook} cleanup --client=claude-code";
                 description = "Serena: cleanup on session end";
               }
             ];
@@ -1706,6 +1735,26 @@ Claude Code hook subshells (/bin/sh -c …) and login shells.
 
 #+begin_src nix
   home.sessionPath = [ "$HOME/.local/bin" ];
+#+end_src
+
+* Serena from PyPI through uv, at serenaVersion
+
+Its hooks and =serena-shared= run =~/.local/bin/serena= and =serena-hooks=, which
+uv installs from the =serena-agent= package. Activation installs that release
+when the binary is missing or reports another version, so every host that
+gets the hooks also gets what they run. Without a network the install fails
+quietly and the hooks stay inert, because each one exits when its binary is
+absent. The MCP registration stays a manual =claude mcp add=, as above.
+
+#+begin_src nix
+  home.activation.serenaTools = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    want="Serena ${serenaVersion}"
+    have=$("$HOME/.local/bin/serena" --version 2>/dev/null || true)
+    if [ "$have" != "$want" ]; then
+      run ${pkgs.uv}/bin/uv tool install --force "serena-agent==${serenaVersion}" \
+        || echo "serena: could not install serena-agent ${serenaVersion}; its hooks stay inert" >&2
+    fi
+  '';
 #+end_src
 
 * Orca's agents get these settings at the next switch, not the next account change
