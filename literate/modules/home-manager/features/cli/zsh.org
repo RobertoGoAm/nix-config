@@ -56,10 +56,18 @@
         fi
       }
 
-      # Only codex goes through the wrapper. claude runs bare so Herdr can
+      # Resuming a conversation is the same idea in both CLIs, but spelled
+      # differently: `claude --resume' / `-c', against `codex resume' with
+      # `--last'. Both open a picker with no argument.
+      #
+      # Only codex goes through the tmux wrapper. claude runs bare so Herdr can
       # recognise it in the pane it was launched from; inside tmux it would be
-      # hidden behind the multiplexer and never detected as an agent.
-      codex()  { _agent_in_tmux codex "$@" }
+      # hidden behind the multiplexer and never detected as an agent. Even codex
+      # is wrapped only in an interactive shell outside Orca: Orca shows the agent
+      # in its own tab, and an agent's own shell, which copies these functions
+      # without their helper, runs the binary directly.
+      _agent_wraps() { [[ -o interactive && -z "$ORCA_CLI_COMMAND" ]] && (( $+functions[_agent_in_tmux] )) }
+      codex()  { if _agent_wraps; then _agent_in_tmux codex "$@"; else command codex "$@"; fi }
 
       # The rebuild's copyApps step rsyncs into ~/Applications/Home Manager Apps,
       # which macOS gates behind the App Management privilege. That grant is tied
