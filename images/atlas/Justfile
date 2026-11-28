@@ -1,9 +1,9 @@
 # Build the atlas image on this machine and boot into it.
 #   just switch            first time, on stock Bazzite: build, then switch to the local image
 #   just update            later: rebuild on the newest Bazzite and stage it for the next boot
-#   just switch nvidia     once the 3090 is in
-# Variants: amd (default), nvidia, desktop-nvidia (KDE desktop with Steam Big Picture, the
-# fallback if Gaming Mode misbehaves on NVIDIA).
+#   just switch nvidia     for an NVIDIA card
+# Variants: amd (default, also right for a Radeon card) and nvidia. Both are Bazzite's developer
+# edition: the KDE desktop, Steam's Big Picture when a controller connects, Docker.
 
 image := "localhost/atlas:latest"
 
@@ -11,10 +11,9 @@ build variant="amd":
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ variant }}" in
-      amd) base=ghcr.io/ublue-os/bazzite-deck:stable ;;
-      nvidia) base=ghcr.io/ublue-os/bazzite-deck-nvidia:stable ;;
-      desktop-nvidia) base=ghcr.io/ublue-os/bazzite-nvidia-open:stable ;;
-      *) echo "unknown variant {{ variant }}: amd, nvidia or desktop-nvidia" >&2; exit 1 ;;
+      amd) base=ghcr.io/ublue-os/bazzite-dx:stable ;;
+      nvidia) base=ghcr.io/ublue-os/bazzite-dx-nvidia:stable ;;
+      *) echo "unknown variant {{ variant }}: amd or nvidia" >&2; exit 1 ;;
     esac
     # Root's image store, which is the one bootc reads.
     sudo podman build --pull=newer --build-arg "BASE_IMAGE=$base" --tag {{ image }} .

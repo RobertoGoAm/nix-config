@@ -30,6 +30,22 @@ sudo loginctl enable-linger "$user"
 # Docker at boot, and SSH so the Mac can reach this machine
 sudo systemctl enable --now docker.service sshd.service
 
+# Every core at full speed: CI wants it, and so do games
+sudo tuned-adm profile throughput-performance-bazzite
+
+# Tailscale, for the Mac away from home. Its DNS is left off: the home network's firewall answers
+# for atlas, and the tailnet's resolver would send .internal names elsewhere.
+if sudo tailscale status >/dev/null 2>&1; then
+  sudo tailscale set --accept-dns=false
+else
+  echo "atlas-setup: log in to Tailscale with: sudo tailscale up --accept-dns=false"
+fi
+
+# Sunshine, the host Moonlight on the Mac streams from: Bazzite's Flatpak, started with the session
+if ! flatpak info dev.lizardbyte.app.Sunshine >/dev/null 2>&1; then
+  yes | ujust setup-sunshine enable-flatpak
+fi
+
 cat <<EOF
 atlas-setup: done.
 Reboot so the docker group applies to your session and to the runners.

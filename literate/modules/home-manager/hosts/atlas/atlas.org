@@ -3,9 +3,9 @@
 
 * home-manager hosts atlas atlas
 
-atlas is the gaming and CI desktop. Bazzite runs underneath, from the image in
-images/atlas, and owns the system: the kernel, the graphics drivers, Steam and
-Gaming Mode, Docker. Nix and this standalone home-manager config sit on top and
+atlas is the CI and gaming desktop. Bazzite's developer edition runs
+underneath, from the image in images/atlas, and owns the system: the kernel,
+the graphics drivers, KDE, Steam, Docker. Nix and this standalone home-manager config sit on top and
 own the user: the shell, the tools, and, from the private layer, the CI runners
 as systemd user services. images/atlas/README.md is the install runbook.
 
@@ -14,6 +14,7 @@ as systemd user services. images/atlas/README.md is the install runbook.
   config,
   inputs,
   lib,
+  pkgs,
   user,
   ...
 }:
@@ -50,6 +51,75 @@ and, through linger, at boot. Off when the age key is missing, as everywhere.
     validateSopsFiles = false;
     age.keyFile = "${config.home.homeDirectory}/.config/sops/age/system_keys.txt";
   };
+#+end_src
+
+* CI until someone plays
+
+atlas spends its time running CI, and gaming takes it over on demand:
+switching on an Xbox controller opens Steam's Big Picture, and the runners
+take no new jobs and squeeze the running ones onto the cores the game leaves
+alone until they finish. Closing Big Picture, closing the game, or putting
+the computer to sleep hands it back to CI. =atlas-mode.py= holds the rules;
+it keeps the mode in one file, =$XDG_RUNTIME_DIR/atlas-ci/gaming=, which the
+runners in the private layer read. The file lives in the runtime directory,
+so a reboot always comes back in CI mode, and so does a restart of the
+service.
+
+#+begin_src nix
+  systemd.user.services.atlas-mode = {
+    Unit = {
+      Description = "atlas-mode: CI, or gaming while an Xbox controller or a Steam game is on";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${pkgs.python3}/bin/python3 ${./atlas-mode.py}";
+      ExecStopPost = "${pkgs.coreutils}/bin/rm -f %t/atlas-ci/gaming";
+      Restart = "always";
+      RestartSec = 5;
+      # Steam, xdotool and notify-send are Bazzite's
+      Environment = [ "PATH=/usr/bin:/bin" ];
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+#+end_src
+
+* Never asleep on its own
+
+A CI host that suspends when nobody touches it runs no CI, so KDE never
+sleeps on mains power by itself; sleeping is something I do. kwriteconfig6
+sets the two keys and leaves the rest of KDE's power settings to it.
+
+#+begin_src nix
+  home.activation.atlasNoIdleSleep = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if command -v kwriteconfig6 >/dev/null 2>&1; then
+      run kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0
+      run kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendIdleTimeoutSec 0
+    fi
+  '';
+#+end_src
+
+* The Mac's key
+
+prometheus and vulcan log in with the =ci-host= key. Activation adds its
+public half to =authorized_keys= when it's missing and leaves every other
+line alone, so a switch can never lock anyone out. The file stays a real
+file, as SELinux keeps sshd from reading one that links into the Nix store.
+
+#+begin_src nix
+  home.activation.atlasAuthorizedKeys =
+    let
+      key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINgdLtHTlrve339GJlHwVk9wFwSf+gNoRZe0lvJ1t0/D ci-host";
+    in
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      keys="$HOME/.ssh/authorized_keys"
+      run install -d -m 700 "$HOME/.ssh"
+      if ! grep -qF ${lib.escapeShellArg key} "$keys" 2>/dev/null; then
+        run sh -c 'printf "%s\n" "$1" >> "$2"' _ ${lib.escapeShellArg key} "$keys"
+      fi
+      run chmod 600 "$keys"
+      command -v restorecon >/dev/null 2>&1 && run restorecon "$keys" || true
+    '';
 #+end_src
 
 * Modules

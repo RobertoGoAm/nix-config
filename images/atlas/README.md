@@ -1,26 +1,26 @@
 # atlas
 
-The gaming and CI desktop: Ryzen 9 9950X3D, 32 GB, and later a used RTX 3090. It runs
-[Bazzite](https://bazzite.gg), which boots into Steam's Gaming Mode like SteamOS, with three
-layers on top:
+The CI and gaming desktop: Ryzen 9 9950X3D, 32 GB, and later a graphics card (a Radeon AI PRO
+R9700 or an RTX 3090). It runs [Bazzite](https://bazzite.gg)'s developer edition, the KDE desktop
+with Docker in, and is a CI host until someone wants to play: an Xbox controller switched on
+opens Steam's Big Picture and hands it the machine. Three layers sit on top of Bazzite:
 
 | Layer | Where | What it adds |
 |---|---|---|
-| Image | this directory | `/nix` mount point, Docker, NVIDIA container toolkit, `atlas-setup` |
-| User | `modules/home-manager/hosts/atlas` | the shell and tools, through standalone home-manager |
+| Image | this directory | `/nix` mount point, Docker at boot, SSH by key only, `atlas-setup` |
+| User | `modules/home-manager/hosts/atlas` | the shell and tools, and `atlas-mode`, through standalone home-manager |
 | Private | `~/.config/nix-secrets/atlas-services` | singularity's CI runners, as systemd user services |
 
 Steam, the graphics drivers and the desktop stay Bazzite's, and Nix doesn't touch them.
 
 ## Install
 
-**1. Install stock Bazzite.** From [bazzite.gg](https://bazzite.gg), pick the Steam Gaming Mode
-image for AMD graphics, flash it to a USB stick, and install it.
+**1. Install stock Bazzite.** From [bazzite.gg](https://bazzite.gg), pick the developer edition
+(`bazzite-dx`) with KDE for AMD graphics, flash it to a USB stick, and install it.
 - Name the user `robertogoam`. home-manager expects that name and `/home/robertogoam`.
 - If Secure Boot is on, enroll Bazzite's key when asked (password `universalblue`).
 
-**2. Switch to the atlas image.** In desktop mode (Steam menu → Power → Switch to Desktop), open
-Konsole:
+**2. Switch to the atlas image.** In Konsole, or over SSH once it's on:
 
 ```bash
 git clone https://github.com/RobertoGoAm/nix-config ~/nix-config
@@ -32,7 +32,8 @@ systemctl reboot
 **3. Run the one-time setup**, then reboot again:
 
 ```bash
-atlas-setup          # hostname atlas, docker group, linger, Docker and SSH at boot
+atlas-setup          # hostname, docker group, linger, Docker and SSH at boot, full-speed CPU,
+                     # Tailscale without its DNS, Sunshine
 systemctl reboot
 ```
 
@@ -70,15 +71,27 @@ idle.
 in `.github/workflows/ci.yml` and push. The pull request's jobs run on atlas, natively on amd64.
 Compare their times with vulcan's.
 
-**Try a game.** Go back to Gaming Mode from the desktop shortcut. The runners keep running. To
-give a game every core:
+## CI, or gaming
+
+atlas runs CI unless someone is playing. `atlas-mode`, a user service from the home-manager
+layer, decides which, and tells the runners through `$XDG_RUNTIME_DIR/atlas-ci/gaming`:
+
+- **Gaming starts** when an Xbox controller connects, which also opens Big Picture, or when a
+  Steam game starts. Waiting runners withdraw, and running jobs finish on the second CCD with one
+  CPU each, leaving the V-Cache CCD to the game.
+- **CI comes back** when Big Picture closes with no game running, when the game closes and no
+  other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps on its own.
 
 ```bash
-systemctl --user stop atlas-ci.target      # cancels any running job
-systemctl --user start atlas-ci.target     # resume
+journalctl --user -u atlas-mode -f         # each switch, and why
+systemctl --user stop atlas-ci.target      # stop CI outright; cancels any running job
+systemctl --user start atlas-ci.target     # and back
 ```
 
-## When the 3090 arrives
+## When the graphics card arrives
+
+A Radeon (the R9700) needs nothing: the AMD image already drives it, and containers reach it
+through `/dev/kfd` and `/dev/dri`. An NVIDIA card needs the NVIDIA image:
 
 ```bash
 cd ~/nix-config/images/atlas
@@ -88,9 +101,6 @@ systemctl reboot
 nvidia-smi                                       # the driver sees the card
 docker run --rm --gpus all ubuntu nvidia-smi     # containers see it too
 ```
-
-If Gaming Mode stutters or misbehaves on NVIDIA, use the KDE desktop with Steam Big Picture
-instead: `just switch desktop-nvidia`.
 
 ## Updates and rollback
 

@@ -1,9 +1,9 @@
 # atlas: Bazzite with what the CI host and Nix need on top. See README.md.
 #
-# BASE_IMAGE picks the Bazzite variant. The default boots into Steam's Gaming Mode on AMD
-# graphics; `just build nvidia` swaps in the NVIDIA one once the 3090 is in.
+# BASE_IMAGE picks the Bazzite variant. The default is Bazzite's developer edition on AMD
+# graphics: the KDE desktop, with Docker already in; `just build nvidia` swaps in the NVIDIA one.
 
-ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite-deck:stable
+ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite-dx:stable
 
 # The build script and system files, mounted for the build without being copied into the image
 FROM scratch AS ctx
@@ -11,6 +11,8 @@ COPY build_files /
 COPY system_files /system_files
 
 FROM ${BASE_IMAGE}
+# Visible to build.sh, which adds NVIDIA's toolkit on the NVIDIA base only
+ARG BASE_IMAGE
 
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
