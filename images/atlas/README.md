@@ -86,9 +86,13 @@ hook in:
 atlas-mode ai -- python train.py    # wait for CI to drain, run it, then back to CI
 atlas-mode ai                       # hold ai until...
 atlas-mode ci                       # ...this
+atlas-mode gaming                   # as if a controller had connected
 atlas-mode status
 journalctl --user -u atlas-mode -f  # each switch, and why
 ```
+
+The mode also shows in KDE's panel, a letter on a colour (C blue, G green, A amber while CI
+drains and purple once AI has atlas), with the reason in its tooltip and a menu that switches it.
 
 The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game does belongs on
 8-15 and 24-31.

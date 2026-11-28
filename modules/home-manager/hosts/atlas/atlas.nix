@@ -15,8 +15,10 @@
   ...
 }:
 let
+  # PyQt6 is for the panel icon; the daemon and the commands never load it.
+  python = pkgs.python3.withPackages (ps: [ ps.pyqt6 ]);
   atlasMode = pkgs.writeScriptBin "atlas-mode" (
-    "#!${pkgs.python3}/bin/python3\n" + builtins.readFile ./atlas-mode.py
+    "#!${python}/bin/python3\n" + builtins.readFile ./atlas-mode.py
   );
 in
 {
@@ -82,6 +84,34 @@ in
       Environment = [ "PATH=/usr/bin:/bin" ];
     };
     Install.WantedBy = [ "default.target" ];
+  };
+
+  # The mode shows in KDE's panel too: a letter on a colour, C blue for CI, G
+  # green for gaming, A amber while CI drains and purple once AI has atlas, and
+  # the reason in its tooltip. Its menu switches the mode as the commands do; AI
+  # from there holds until CI is chosen again. Qt from Nix draws through XWayland,
+  # as Nix's Qt has no plugin for Bazzite's Wayland, and the icon reaches the
+  # panel over D-Bus either way.
+
+  systemd.user.services.atlas-mode-tray = {
+    Unit = {
+      Description = "atlas-mode's icon in the panel";
+      PartOf = [ "graphical-session.target" ];
+      After = [
+        "graphical-session.target"
+        "atlas-mode.service"
+      ];
+    };
+    Service = {
+      ExecStart = "${atlasMode}/bin/atlas-mode tray";
+      Restart = "on-failure";
+      RestartSec = 5;
+      Environment = [
+        "PATH=/usr/bin:/bin"
+        "QT_QPA_PLATFORM=xcb"
+      ];
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
   };
 
   # Where the runners' App key goes

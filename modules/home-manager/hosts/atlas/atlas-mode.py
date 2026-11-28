@@ -8,12 +8,15 @@ Three modes:
 
   atlas-mode ai -- CMD...  wait for CI to make room, run CMD, then hand back to CI
   atlas-mode ai            hold ai mode until `atlas-mode ci`
-  atlas-mode ci            drop every hold
+  atlas-mode gaming        open Big Picture and game, as a controller would
+  atlas-mode ci            drop every hold and stop gaming
   atlas-mode status        the mode, and who holds ai
   atlas-mode daemon        the user service
+  atlas-mode tray          the icon in KDE's panel, which shows the mode and switches it
 
 The daemon is the only one that decides. It keeps the mode in
-$XDG_RUNTIME_DIR/atlas-mode/mode, and at each switch runs
+$XDG_RUNTIME_DIR/atlas-mode/mode and the reason beside it in why, takes
+`gaming` and `ci` from the request file there, and at each switch runs
 ~/.config/atlas-mode/hook with the new mode and the reason. The runners live
 outside nix-config and hook in there. It waits for the hook only on the way into
 ai: the mode reads draining until the hook exits, so the hook should return once
@@ -50,6 +53,8 @@ BIG_PICTURE = os.environ.get("ATLAS_MODE_BIG_PICTURE", "Steam Big Picture Mode")
 runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 state = os.path.join(runtime, "atlas-mode")
 mode_file = os.path.join(state, "mode")
+why_file = os.path.join(state, "why")
+request_file = os.path.join(state, "request")
 holds = os.path.join(state, "ai")
 config = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
 hook = os.path.join(config, "atlas-mode", "hook")
@@ -169,12 +174,34 @@ def read_mode():
         return "ci"
 
 
-def write_mode(mode):
+def write(path, text):
     os.makedirs(state, exist_ok=True)
-    tmp = mode_file + ".tmp"
+    tmp = path + ".tmp"
     with open(tmp, "w") as f:
-        f.write(mode + "\n")
-    os.replace(tmp, mode_file)
+        f.write(text + "\n")
+    os.replace(tmp, path)
+
+
+def write_mode(mode):
+    write(mode_file, mode)
+
+
+def read_why():
+    try:
+        with open(why_file) as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return ""
+
+
+def take_request():
+    try:
+        with open(request_file) as f:
+            wanted = f.read().strip()
+        os.remove(request_file)
+        return wanted
+    except FileNotFoundError:
+        return None
 
 
 class Hook:
@@ -223,6 +250,7 @@ def daemon():
 
     def switch(mode, why):
         log(f"{mode}: {why}")
+        write(why_file, why)
         if mode == "ai":
             write_mode("draining")
             notify(f"AI: {why}. Waiting for CI's running jobs to finish.")
@@ -253,11 +281,15 @@ def daemon():
         time.sleep(POLL)
         asleep = slept() > 5
         held = ai_holders()
+        wanted = take_request()
         pad, playing = controller(), game()
-        picture = big_picture() if mode == "gaming" or (pad and not had_pad) else False
+        looking = mode == "gaming" or (pad and not had_pad) or wanted == "gaming"
+        picture = big_picture() if looking else False
         now = time.monotonic()
 
         if mode == "ai":
+            if wanted == "gaming":
+                notify("AI holds atlas: `atlas-mode ci` first.")
             if not held:
                 mode = "ci"
                 switch(mode, "AI work finished")
@@ -267,6 +299,9 @@ def daemon():
                 notify("AI: CI's jobs are done; atlas is yours.")
         elif held:
             mode = "ai"
+            switch(mode, "asked for")
+        elif mode == "gaming" and wanted == "ci":
+            mode = "ci"
             switch(mode, "asked for")
         elif mode == "gaming":
             if picture:
@@ -288,10 +323,10 @@ def daemon():
             elif not seen_picture and not played and now - since >= BIG_PICTURE_TIMEOUT:
                 mode = "ci"
                 switch(mode, "Big Picture didn't open")
-        elif pad and not had_pad:
+        elif (pad and not had_pad) or wanted == "gaming":
             mode = "gaming"
             since, seen_picture, played, ended = now, picture, False, None
-            switch(mode, "controller connected")
+            switch(mode, "asked for" if wanted == "gaming" else "controller connected")
             if not picture:
                 quietly(["steam", "steam://open/bigpicture"], wait=False)
         elif playing and not had_game:
@@ -325,6 +360,92 @@ def wait_for_ai():
         time.sleep(1)
 
 
+LOOK = {
+    "ci": ("C", "#3b82f6", "CI", "the runners have atlas"),
+    "gaming": ("G", "#22c55e", "Gaming", "the game has atlas"),
+    "draining": ("A", "#f59e0b", "AI, waiting", "CI's running jobs are finishing"),
+    "ai": ("A", "#a855f7", "AI", "AI work has atlas"),
+    "off": ("?", "#6b7280", "atlas-mode is off", "systemctl --user start atlas-mode"),
+}
+
+
+def tray():
+    """A panel icon that shows the mode, a letter on its colour, and switches it from its menu."""
+    from PyQt6.QtCore import QRectF, Qt, QTimer
+    from PyQt6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPixmap
+    from PyQt6.QtWidgets import QApplication, QMenu, QSystemTrayIcon
+
+    app = QApplication(sys.argv[:1])
+    app.setQuitOnLastWindowClosed(False)
+
+    def icon(letter, colour):
+        pixmap = QPixmap(64, 64)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        p = QPainter(pixmap)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor(colour))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.drawEllipse(2, 2, 60, 60)
+        p.setPen(QColor("white"))
+        p.setFont(QFont("sans-serif", 30, QFont.Weight.Bold))
+        p.drawText(QRectF(0, 0, 64, 64), Qt.AlignmentFlag.AlignCenter, letter)
+        p.end()
+        return QIcon(pixmap)
+
+    icons = {mode: icon(letter, colour) for mode, (letter, colour, _, _) in LOOK.items()}
+    tray_icon = QSystemTrayIcon(icons["ci"])
+    menu = QMenu()
+    status = menu.addAction("")
+    status.setEnabled(False)
+    menu.addSeparator()
+    group = QActionGroup(menu)
+    choices = {}
+    for mode, label in (("ci", "CI"), ("gaming", "Gaming: open Big Picture"), ("ai", "AI: all of atlas")):
+        action = QAction(label, menu, checkable=True)
+        group.addAction(action)
+        menu.addAction(action)
+        choices[mode] = action
+
+    def choose(mode):
+        argv = {"ci": ["ci"], "gaming": ["gaming"], "ai": ["ai"]}[mode]
+        if mode == "ai":
+            hold("manual")
+        else:
+            main(argv)
+        refresh()
+
+    for mode, action in choices.items():
+        action.triggered.connect(lambda _=False, mode=mode: choose(mode))
+    tray_icon.setContextMenu(menu)
+    tray_icon.activated.connect(
+        lambda reason: menu.popup(tray_icon.geometry().center())
+        if reason == QSystemTrayIcon.ActivationReason.Trigger else None
+    )
+
+    def refresh():
+        mode = read_mode() if os.path.exists(mode_file) else "off"
+        _, _, title, detail = LOOK[mode]
+        why = read_why()
+        held = ai_holders()
+        text = title + (f": {why}" if why and mode != "off" else "")
+        if mode in ("ai", "draining") and held:
+            text += f" (held by {', '.join('you' if h == 'manual' else 'pid ' + h for h in held)})"
+        tray_icon.setIcon(icons[mode])
+        tray_icon.setToolTip(f"atlas: {text}\n{detail}")
+        status.setText(text)
+        if mode != "off":
+            choices["ai" if mode == "draining" else mode].setChecked(True)
+
+    timer = QTimer()
+    timer.timeout.connect(refresh)
+    timer.start(1000)
+    refresh()
+    tray_icon.show()
+    signal.signal(signal.SIGTERM, lambda *_: app.quit())
+    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    sys.exit(app.exec())
+
+
 def main(argv):
     if argv[:1] == ["daemon"]:
         daemon()
@@ -342,9 +463,14 @@ def main(argv):
             return 130
         finally:
             release(me)
+    elif argv == ["gaming"]:
+        write(request_file, "gaming")
     elif argv == ["ci"]:
         for name in ai_holders():
             release(name)
+        write(request_file, "ci")
+    elif argv == ["tray"]:
+        tray()
     elif argv in ([], ["status"]):
         held = ai_holders()
         print(read_mode() + (f" (ai held by {', '.join(held)})" if held else ""))
