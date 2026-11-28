@@ -133,6 +133,18 @@
           path = "/Users/${user}/.ssh/id_rsa";
         };
 
+        # The key Claude uses to run the Ergo telemetry VPS
+
+        # A dedicated key rather than one of the above, so revoking the agent's
+        # access to that one server is removing one line from its authorized_keys
+        # and touches nothing else. It has no passphrase because an agent cannot
+        # type one; sops and the file mode are what protect it.
+
+        ssh_id_ergo_telemetry = {
+          owner = user;
+          path = "/Users/${user}/.ssh/ergo-telemetry";
+        };
+
         # *.pub files are not stored in sops — derive them from the private
 
         # keys above with the `pubkey-setup` command (see features/security).
