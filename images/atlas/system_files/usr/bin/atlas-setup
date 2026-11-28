@@ -42,12 +42,29 @@ else
   echo "atlas-setup: log in to Tailscale with: sudo tailscale up --accept-dns=false"
 fi
 
-# Sunshine, the host Moonlight on the Mac streams from: Bazzite's Flatpak. Installed through sudo,
-# as polkit refuses a system install to an SSH session; enabling it is left to the desktop
-# (`ujust setup-sunshine enable-flatpak`), which also starts it.
-if ! flatpak info dev.lizardbyte.app.Sunshine >/dev/null 2>&1; then
-  sudo flatpak install --system -y --noninteractive flathub dev.lizardbyte.app.Sunshine
-  echo "atlas-setup: enable Sunshine from the desktop: ujust setup-sunshine enable-flatpak"
+# The Flatpaks: Sunshine, the host Moonlight on the Mac streams from, and the apps kept beside
+# Steam. Installed through sudo, as polkit refuses a system install to an SSH session. Enabling
+# Sunshine is separate (images/atlas/provision.sh does it), as it also starts it.
+apps=(
+  com.github.Matoking.protontricks
+  com.github.tchx84.Flatseal
+  com.vysp3r.ProtonPlus
+  dev.lizardbyte.app.Sunshine
+  io.github.DenysMb.Kontainer
+  io.github.flattool.Warehouse
+  org.gnome.Firmware
+  org.kde.gwenview
+  org.kde.haruna
+  org.kde.kcalc
+  org.kde.okular
+  org.mozilla.firefox
+)
+missing=()
+for app in "${apps[@]}"; do
+  flatpak info "$app" >/dev/null 2>&1 || missing+=("$app")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  sudo flatpak install --system -y --noninteractive flathub "${missing[@]}"
 fi
 
 cat <<EOF

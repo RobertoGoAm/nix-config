@@ -45,18 +45,22 @@ fonts, so KDE's desktop mode finds what home-manager installs.
   fonts.fontconfig.enable = true;
 #+end_src
 
-* Secrets
+* Secrets: atlas's own, and nothing else
 
-The macs decrypt secrets with nix-darwin's sops module, and perseus decrypts
-none. atlas uses sops-nix's home-manager module: a user service decrypts
-secrets.yaml with the same age key into ~/.config/sops-nix/secrets, at login
-and, through linger, at boot. Off when the age key is missing, as everywhere.
+CI jobs on atlas run privileged, so whatever atlas can decrypt, a compromised
+job can read. It never gets the Macs' age key or secrets.yaml. It has a key of
+its own, =~/.config/sops/age/atlas.txt=, which opens only
+=~/.config/nix-secrets/atlas-secrets.yaml=; nix-secrets' =.sops.yaml=
+encrypts that file to atlas's key and the Macs' keys, so the Macs can edit it.
+The shared security module, which expects the Macs' key, stays off here.
 
 #+begin_src nix
-  sops = lib.mkIf config.features.security.sops.enable {
-    defaultSopsFile = "${config.home.homeDirectory}/.config/nix-secrets/secrets.yaml";
+  features.security.sops.enable = false;
+
+  sops = {
+    defaultSopsFile = "${config.home.homeDirectory}/.config/nix-secrets/atlas-secrets.yaml";
     validateSopsFiles = false;
-    age.keyFile = "${config.home.homeDirectory}/.config/sops/age/system_keys.txt";
+    age.keyFile = "${config.home.homeDirectory}/.config/sops/age/atlas.txt";
   };
 #+end_src
 
@@ -127,16 +131,59 @@ panel over D-Bus either way.
   };
 #+end_src
 
-* Where the runners' App key goes
+* The runners' keys
 
-singularity's runners read their GitHub App key from
-=~/.config/singularity/runners=. Activation makes the directory, private to
-me, and nothing else: the key is put there by hand and never enters the Nix
-store.
+singularity's runners read their GitHub App key and the repository's
+read-only deploy key from =~/.config/singularity/runners=. Activation
+decrypts both from atlas's secrets into real files there, mode 600, so the
+runners' containers can mount them; they never enter the Nix store. A file
+that already holds the same key is left as it is, and nothing happens
+without atlas's key.
 
 #+begin_src nix
-  home.activation.atlasRunnerKeyDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    run install -d -m 700 "$HOME/.config/singularity" "$HOME/.config/singularity/runners"
+  home.activation.atlasRunnerKeys = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    dir="$HOME/.config/singularity/runners"
+    key="$HOME/.config/sops/age/atlas.txt"
+    secrets="$HOME/.config/nix-secrets/atlas-secrets.yaml"
+    run install -d -m 700 "$HOME/.config/singularity" "$dir"
+    if [ -f "$key" ] && [ -f "$secrets" ]; then
+      for pair in singularity_runners_app_key:app.pem singularity_runners_deploy_key:deploy_key; do
+        name=''${pair%%:*} file="$dir/''${pair#*:}"
+        new=$(umask 077; mktemp "$dir/.new.XXXXXX")
+        if SOPS_AGE_KEY_FILE="$key" ${pkgs.sops}/bin/sops -d --extract "[\"$name\"]" "$secrets" > "$new" 2>/dev/null; then
+          if cmp -s "$new" "$file"; then
+            rm -f "$new"
+          else
+            run mv -f "$new" "$file"
+          fi
+          run chmod 600 "$file"
+        else
+          rm -f "$new"
+          warnEcho "atlas: couldn't decrypt $name"
+        fi
+      done
+    fi
+  '';
+#+end_src
+
+* The runners follow the mode
+
+atlas-mode's hook tells singularity's runners, through
+=make runners-mode= in the clone at =~/singularity=: =ci= in CI mode, and
+=interactive= while gaming or in AI mode, which takes no new jobs and lets the
+running ones finish. Until the clone has that target, the hook does nothing.
+
+#+begin_src nix
+  xdg.configFile."atlas-mode/hook".source = pkgs.writeShellScript "atlas-mode-hook" ''
+    repo="$HOME/singularity"
+    case "$1" in
+      ci) mode=ci ;;
+      gaming | ai) mode=interactive ;;
+      *) exit 0 ;;
+    esac
+    [ -f "$repo/Makefile" ] || exit 0
+    make -C "$repo" -n runners-mode MODE="$mode" >/dev/null 2>&1 || exit 0
+    exec make -C "$repo" runners-mode MODE="$mode"
   '';
 #+end_src
 

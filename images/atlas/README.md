@@ -15,45 +15,41 @@ Steam, the graphics drivers and the desktop stay Bazzite's, and Nix doesn't touc
 
 ## Install
 
-**1. Install stock Bazzite.** From [bazzite.gg](https://bazzite.gg), pick the developer edition
-(`bazzite-dx`) with KDE for AMD graphics, flash it to a USB stick, and install it.
-- Name the user `robertogoam`. home-manager expects that name and `/home/robertogoam`.
-- If Secure Boot is on, enroll Bazzite's key when asked (password `universalblue`).
+**At atlas's console**, once:
 
-**2. Switch to the atlas image.** In Konsole, or over SSH once it's on:
+1. From [bazzite.gg](https://bazzite.gg), install the developer edition (`bazzite-dx`) with KDE
+   for AMD graphics. Name the user `robertogoam`; home-manager expects it.
+2. Enroll Bazzite's Secure Boot key when asked (password `universalblue`).
+3. Turn SSH on: `sudo systemctl enable --now sshd`.
 
-```bash
-git clone https://github.com/RobertoGoAm/nix-config ~/nix-config
-cd ~/nix-config/images/atlas
-just switch          # builds on top of the newest Bazzite, about 10 minutes
-systemctl reboot
-```
-
-**3. Run the one-time setup**, then reboot again:
+**Then from the Mac**, one command does the rest, and is safe to run again at any time to bring
+atlas back in line:
 
 ```bash
-atlas-setup          # hostname, docker group, linger, Docker and SSH at boot, full-speed CPU,
-                     # Tailscale without its DNS, Sunshine
-systemctl reboot
+images/atlas/provision.sh                  # the `atlas` SSH alias; or pass an address
 ```
 
-**4. Install Nix and home-manager.** First copy the private layer from vulcan, so the first
-switch includes the runners:
+It confirms atlas's host key on first contact and restores the saved one, installs the Mac's key
+and passwordless sudo, builds and boots the atlas image, logs in to Tailscale with a single-use
+`tag:ci` auth key you paste (kept nowhere), runs `atlas-setup`, hands atlas its own secrets,
+installs Nix and home-manager, and turns Sunshine on with its saved settings and paired clients.
+It asks before every reboot; if the TPM doesn't unlock the disk, type the passphrase at atlas.
+It never touches vulcan.
+
+**Secrets stay scoped.** CI jobs on atlas run privileged, so atlas never gets the Macs' age key
+or `secrets.yaml`. It has its own key (`~/.config/nix-secrets/atlas/age.txt` on the Macs), which
+opens only `atlas-secrets.yaml`: the runners' GitHub App key and the repository's read-only
+deploy key, which home-manager writes to `~/.config/singularity/runners` (600).
+
+**Save what can't be rebuilt** after pairing a new Moonlight client, then push nix-secrets to
+Bitwarden:
 
 ```bash
-# on vulcan
-ssh robertogoam@atlas.local mkdir -p .config/nix-secrets
-scp -r ~/.config/nix-secrets/atlas-services robertogoam@atlas.local:.config/nix-secrets/
+images/atlas/provision.sh backup           # SSH host keys and Sunshine, encrypted to the Macs' keys
 ```
 
-Then on atlas:
-
-```bash
-cd ~/nix-config && ./bootstrap.sh atlas
-```
-
-This logs in to Bitwarden for the age key and `secrets.yaml`, installs Nix in the installer's
-ostree mode, and switches home-manager.
+**By hand after a reinstall:** log in to Steam, pair the Xbox controller, and let singularity
+clone itself to `~/singularity` and start its runners (`make runners-up`).
 
 ## Check it works
 
