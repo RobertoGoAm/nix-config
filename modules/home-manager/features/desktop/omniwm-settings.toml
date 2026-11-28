@@ -310,6 +310,11 @@ id = "CF7E0ED1-7612-56EE-B6F9-B39A71839AFD"
 layout = "float"
 
 [[appRules]]
+bundleId = "com.moonlight-stream.Moonlight"
+id = "6B1D0C55-3F0E-5A4C-9B7E-2D8C1F4A6E30"
+layout = "float"
+
+[[appRules]]
 bundleId = "com.googlecode.iterm2"
 id = "585E6660-2DDB-5760-85CF-89EB3F7DECC7"
 layout = "float"
