@@ -94,6 +94,22 @@ drains and purple once AI has atlas), with the reason in its tooltip and a menu 
 The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game does belongs on
 8-15 and 24-31.
 
+## Monitoring
+
+Netdata runs as a podman service (`netdata.service`, from `/etc/containers/systemd/netdata.container`),
+apart from Docker and the runner stack. It keeps its history on atlas, and its dashboard listens on
+localhost only:
+
+```bash
+ssh -L 19999:localhost:19999 atlas    # then open http://localhost:19999
+```
+
+Alerts go to Telegram through atlas's own bot: the stock ones for RAM, swap, load and disk space
+(`/var` included, where Docker keeps the runners' caches), and a warning when the CPU has averaged
+more than 90 °C for 5 minutes (`/etc/netdata/health.d/atlas.conf`). The bot's token and the chat
+ID come from the `netdata_telegram` secret, which home-manager writes to
+`/etc/netdata/telegram.env`.
+
 ## When the graphics card arrives
 
 A Radeon (the R9700) needs nothing: the AMD image already drives it, and containers reach it

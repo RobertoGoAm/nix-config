@@ -1,0 +1,34 @@
+# Netdata: atlas's own monitoring, with alerts to Telegram. A host service run by podman, apart from
+# Docker and the runner stack. History stays on atlas; the dashboard listens on localhost only
+# (ssh -L 19999:localhost:19999 atlas). Configuration is /etc/netdata, the image's defaults plus
+# telegram.env, which home-manager writes from atlas's secrets.
+[Unit]
+Description=Netdata monitoring
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=docker.io/netdata/netdata:stable
+ContainerName=netdata
+HostName=atlas
+Network=host
+# The host's PID namespace: apps.plugin sees every process, and systemd reaps the plugins' orphans
+PodmanArgs=--pid=host --memory=768m
+AddCapability=SYS_PTRACE SYS_ADMIN
+SecurityLabelDisable=true
+Environment=DO_NOT_TRACK=1
+Volume=/etc/netdata:/etc/netdata
+Volume=/var/lib/netdata:/var/lib/netdata
+Volume=/var/cache/netdata:/var/cache/netdata
+Volume=/:/host/root:ro,rslave
+Volume=/proc:/host/proc:ro
+Volume=/sys:/host/sys:ro
+Volume=/etc/os-release:/host/etc/os-release:ro
+
+[Service]
+Restart=always
+# The first start pulls the image
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target

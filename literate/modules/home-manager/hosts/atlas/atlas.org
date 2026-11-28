@@ -166,6 +166,33 @@ without atlas's key.
   '';
 #+end_src
 
+* Netdata's Telegram bot
+
+atlas's netdata, a podman service from the image, sends its alerts with
+atlas's own Telegram bot. The bot's token and the chat ID are the
+=netdata_telegram= secret, which activation writes to
+=/etc/netdata/telegram.env= for the container's netdata user (201), only when
+it differs. Until the secret exists, nothing happens.
+
+#+begin_src nix
+  home.activation.atlasNetdataTelegram = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    key="$HOME/.config/sops/age/atlas.txt"
+    secrets="$HOME/.config/nix-secrets/atlas-secrets.yaml"
+    target=/etc/netdata/telegram.env
+    if [ -f "$key" ] && [ -d /etc/netdata ] && grep -q '^netdata_telegram:' "$secrets" 2>/dev/null; then
+      new=$(umask 077; mktemp)
+      if SOPS_AGE_KEY_FILE="$key" ${pkgs.sops}/bin/sops -d --extract '["netdata_telegram"]' "$secrets" > "$new" 2>/dev/null; then
+        if ! /usr/bin/sudo -n cat "$target" 2>/dev/null | cmp -s "$new" -; then
+          run /usr/bin/sudo -n install -m 0440 -o root -g 201 "$new" "$target"
+        fi
+      else
+        warnEcho "atlas: couldn't decrypt netdata_telegram"
+      fi
+      rm -f "$new"
+    fi
+  '';
+#+end_src
+
 * The runners follow the mode
 
 atlas-mode's hook tells singularity's runners, through
