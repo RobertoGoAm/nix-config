@@ -9,7 +9,7 @@ opens Steam's Big Picture and hands it the machine. Three layers sit on top of B
 |---|---|---|
 | Image | this directory | `/nix` mount point, Docker at boot, SSH by key only, `atlas-setup` |
 | User | `modules/home-manager/hosts/atlas` | the shell and tools, and `atlas-mode`, through standalone home-manager |
-| Private | `~/.config/nix-secrets/atlas-services` | singularity's CI runners, as systemd user services |
+| Runners | singularity's `infra/ci/runners` | singularity's CI runners, its own compose stack (`make runners-up`) |
 
 Steam, the graphics drivers and the desktop stay Bazzite's, and Nix doesn't touch them.
 
@@ -60,32 +60,29 @@ ostree mode, and switches home-manager.
 ```bash
 nix --version                                 # also after a reboot: the store must persist
 docker run --rm hello-world                   # Docker, without sudo
-systemctl --user list-units 'atlas-ci-*'      # 8 slots and atlas-ci.target, active
-journalctl --user -u 'atlas-ci-*' -f          # one "registered" line per slot
+systemctl --user status atlas-mode           # active
 ```
 
-singularity's Settings → Actions → Runners then lists `atlas-ci-1-…` to `atlas-ci-8-…` as
-idle.
-
-**Try a real job.** On a singularity branch, set `runner: atlas` and `light_runner: atlas-light`
-in `.github/workflows/ci.yml` and push. The pull request's jobs run on atlas, natively on amd64.
-Compare their times with vulcan's.
+The runners themselves are set up from singularity (`make runners-up`), with the App key in
+`~/.config/singularity/runners`.
 
 ## CI, or gaming
 
 atlas runs CI unless someone is playing. `atlas-mode`, a user service from the home-manager
-layer, decides which, and tells the runners through `$XDG_RUNTIME_DIR/atlas-ci/gaming`:
+layer, decides which, keeps it in `$XDG_RUNTIME_DIR/atlas-ci/gaming`, and runs
+`~/.config/atlas-mode/hook gaming|ci <reason>` at each switch, which is where singularity's
+runners hook in:
 
 - **Gaming starts** when an Xbox controller connects, which also opens Big Picture, or when a
-  Steam game starts. Waiting runners withdraw, and running jobs finish on the second CCD with one
-  CPU each, leaving the V-Cache CCD to the game.
+  Steam game starts.
 - **CI comes back** when Big Picture closes with no game running, when the game closes and no
   other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps on its own.
 
+The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game does belongs on
+8-15 and 24-31.
+
 ```bash
 journalctl --user -u atlas-mode -f         # each switch, and why
-systemctl --user stop atlas-ci.target      # stop CI outright; cancels any running job
-systemctl --user start atlas-ci.target     # and back
 ```
 
 ## When the graphics card arrives

@@ -27,7 +27,8 @@ sudo usermod -aG docker "$user"
 # and keeps them running when Gaming Mode's session ends.
 sudo loginctl enable-linger "$user"
 
-# Docker at boot, and SSH so the Mac can reach this machine
+# Docker at boot (the service, not only its socket, so the runners come back after a reboot), and
+# SSH so the Mac can reach this machine
 sudo systemctl enable --now docker.service sshd.service
 
 # Every core at full speed: CI wants it, and so do games
@@ -41,9 +42,12 @@ else
   echo "atlas-setup: log in to Tailscale with: sudo tailscale up --accept-dns=false"
 fi
 
-# Sunshine, the host Moonlight on the Mac streams from: Bazzite's Flatpak, started with the session
+# Sunshine, the host Moonlight on the Mac streams from: Bazzite's Flatpak. Installed through sudo,
+# as polkit refuses a system install to an SSH session; enabling it is left to the desktop
+# (`ujust setup-sunshine enable-flatpak`), which also starts it.
 if ! flatpak info dev.lizardbyte.app.Sunshine >/dev/null 2>&1; then
-  yes | ujust setup-sunshine enable-flatpak
+  sudo flatpak install --system -y --noninteractive flathub dev.lizardbyte.app.Sunshine
+  echo "atlas-setup: enable Sunshine from the desktop: ujust setup-sunshine enable-flatpak"
 fi
 
 cat <<EOF

@@ -47,14 +47,14 @@
   # CI until someone plays
 
   # atlas spends its time running CI, and gaming takes it over on demand:
-  # switching on an Xbox controller opens Steam's Big Picture, and the runners
-  # take no new jobs and squeeze the running ones onto the cores the game leaves
-  # alone until they finish. Closing Big Picture, closing the game, or putting
-  # the computer to sleep hands it back to CI. =atlas-mode.py= holds the rules;
-  # it keeps the mode in one file, =$XDG_RUNTIME_DIR/atlas-ci/gaming=, which the
-  # runners in the private layer read. The file lives in the runtime directory,
-  # so a reboot always comes back in CI mode, and so does a restart of the
-  # service.
+  # switching on an Xbox controller opens Steam's Big Picture, and closing Big
+  # Picture, closing the game, or putting the computer to sleep hands it back to
+  # CI. =atlas-mode.py= holds the rules. It keeps the mode in one file,
+  # =$XDG_RUNTIME_DIR/atlas-ci/gaming=, and runs =~/.config/atlas-mode/hook=
+  # with the new mode at each switch. The runners are singularity's own compose
+  # stack, not nix-config's, so they hook in there: the hook is theirs to write.
+  # The file lives in the runtime directory, so a reboot always comes back in CI
+  # mode, and so does a restart of the service.
 
   systemd.user.services.atlas-mode = {
     Unit = {
@@ -72,6 +72,17 @@
     };
     Install.WantedBy = [ "graphical-session.target" ];
   };
+
+  # Where the runners' App key goes
+
+  # singularity's runners read their GitHub App key from
+  # =~/.config/singularity/runners=. Activation makes the directory, private to
+  # me, and nothing else: the key is put there by hand and never enters the Nix
+  # store.
+
+  home.activation.atlasRunnerKeyDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run install -d -m 700 "$HOME/.config/singularity" "$HOME/.config/singularity/runners"
+  '';
 
   # Never asleep on its own
 

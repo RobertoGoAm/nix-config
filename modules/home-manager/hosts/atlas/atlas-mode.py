@@ -1,8 +1,10 @@
 """atlas-mode: atlas is a CI host until someone wants to play.
 
 The mode is one file, $XDG_RUNTIME_DIR/atlas-ci/gaming: there while atlas is
-gaming, absent while it runs CI. The runners read it; this daemon is the only
-writer. It polls every two seconds, which is quick enough for a controller
+gaming, absent while it runs CI; this daemon is the only writer. Each switch
+also runs ~/.config/atlas-mode/hook, when it exists, with the new mode (gaming
+or ci) and the reason: the runners, which live outside nix-config, hook in
+there. It polls every two seconds, which is quick enough for a controller
 switched on from the sofa and costs nothing next to a CI job.
 
 Gaming starts when
@@ -34,6 +36,8 @@ BIG_PICTURE = os.environ.get("ATLAS_MODE_BIG_PICTURE", "Steam Big Picture Mode")
 
 runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 flag = os.path.join(runtime, "atlas-ci", "gaming")
+config = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+hook = os.path.join(config, "atlas-mode", "hook")
 
 
 def log(message):
@@ -106,12 +110,20 @@ def slept():
 slept.last = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
+def run_hook(mode, why):
+    if os.access(hook, os.X_OK):
+        result = subprocess.run([hook, mode, why], check=False)
+        if result.returncode != 0:
+            log(f"hook exited {result.returncode} for {mode}")
+
+
 def set_gaming(on, why):
     if on:
         os.makedirs(os.path.dirname(flag), exist_ok=True)
         open(flag, "w").close()
         log(f"gaming: {why}")
-        notify(f"Gaming: {why}. CI takes no new jobs and finishes the running ones on the other cores.")
+        notify(f"Gaming: {why}.")
+        run_hook("gaming", why)
     else:
         try:
             os.remove(flag)
@@ -119,6 +131,7 @@ def set_gaming(on, why):
             pass
         log(f"ci: {why}")
         notify(f"Back to CI: {why}.")
+        run_hook("ci", why)
 
 
 def main():
