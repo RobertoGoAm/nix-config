@@ -245,15 +245,75 @@ in
     fi
   '';
 
+  # Tiling, as OmniWM does on the Macs
+
+  # Krohnkite tiles KDE's windows, and takes OmniWM's keys, Option being Alt
+  # here: Alt with =hnei= moves the focus, Alt+Shift with =hnei= moves the window,
+  # Alt+1 to 9 switches desktop and Alt+Shift+1 to 9 sends the window there,
+  # Alt+Shift+Return makes it full screen, Alt+= and Alt+- widen and narrow the
+  # main column (OmniWM's Option+= and Option+-; its comma and period pair
+  # would need KDE's escaped commas), and Alt+T stacks the windows like OmniWM's tabbed column. Those
+  # keys win over the apps', as they do on the Mac: Alt+1 to 9 no longer switches
+  # browser tabs, and Alt+E no longer opens an Edit menu. Steam stays floating,
+  # and games, being full screen, are never tiled. KWin picks it all up at the
+  # next login.
+
+  xdg.dataFile."kwin/scripts/krohnkite".source =
+    "${pkgs.kdePackages.krohnkite}/share/kwin/scripts/krohnkite";
+
+  home.activation.atlasTiling = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    if [ -x /usr/bin/kwriteconfig6 ]; then
+      set_conf() {
+        file=$1 key=$2 value=$3
+        shift 3
+        current=$(/usr/bin/kreadconfig6 --file "$file" "$@" --key "$key")
+        [ "$current" = "$value" ] || run /usr/bin/kwriteconfig6 --file "$file" "$@" --key "$key" "$value"
+      }
+      # A KWin shortcut reads "keys,default keys,name"
+      bind() {
+        current=$(/usr/bin/kreadconfig6 --file kglobalshortcutsrc --group kwin --key "$1")
+        [ "''${current%%,*}" = "$2" ] || run /usr/bin/kwriteconfig6 --file kglobalshortcutsrc --group kwin --key "$1" "$2,$2,$3"
+      }
+      set_conf kwinrc krohnkiteEnabled true --group Plugins
+      set_conf kwinrc floatingClass "steam,steamwebhelper" --group Script-krohnkite
+      set_conf kwinrc Number 9 --group Desktops
+      set_conf kwinrc Rows 1 --group Desktops
+      bind KrohnkiteFocusLeft Alt+H "Krohnkite: Focus Left"
+      bind KrohnkiteFocusDown Alt+N "Krohnkite: Focus Down"
+      bind KrohnkiteFocusUp Alt+E "Krohnkite: Focus Up"
+      bind KrohnkiteFocusRight Alt+I "Krohnkite: Focus Right"
+      bind KrohnkiteShiftLeft Alt+Shift+H "Krohnkite: Move Left"
+      bind KrohnkiteShiftDown Alt+Shift+N "Krohnkite: Move Down"
+      bind KrohnkiteShiftUp Alt+Shift+E "Krohnkite: Move Up"
+      bind KrohnkiteShiftRight Alt+Shift+I "Krohnkite: Move Right"
+      bind KrohnkiteIncrease "Alt+=" "Krohnkite: Increase"
+      bind KrohnkiteDecrease "Alt+-" "Krohnkite: Decrease"
+      bind KrohnkiteMonocleLayout Alt+T "Krohnkite: Monocle Layout"
+      bind "Window Fullscreen" Alt+Shift+Return "Make Window Fullscreen"
+      for n in 1 2 3 4 5 6 7 8 9; do
+        bind "Switch to Desktop $n" "Alt+$n" "Switch to Desktop $n"
+        bind "Window to Desktop $n" "Alt+Shift+$n" "Window to Desktop $n"
+      done
+    fi
+  '';
+
   # Modules
 
-  # The command line and the security tooling only. The desktop is Bazzite's KDE,
-  # and games come from Steam, not from Nix.
+  # The command line, the development tools a terminal needs (git, nvim with the
+  # Macs' =hnei= keys, Java, uv), yt-dlp, and the security tooling. Nothing that
+  # holds a login: CI jobs here run privileged and could read it, so mail, notes,
+  # browsers and chat stay on the Macs. The desktop is Bazzite's KDE, and games
+  # come from Steam, not from Nix.
 
   imports = [
     inputs.nixvim.homeModules.nixvim
     inputs.sops-nix.homeManagerModules.sops
     ../../features/cli
+    ../../features/development/git.nix
+    ../../features/development/java.nix
+    ../../features/development/nvim
+    ../../features/development/uv.nix
+    ../../features/media/yt-dlp.nix
     ../../features/productivity/keyd
     ../../features/security
   ]
