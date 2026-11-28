@@ -63,6 +63,10 @@ process.stdin.on('end', () => {
     const file = input.file_path ?? '';
     if (!CODE.test(file)) process.exit(0);
 
+    // Scratch files outside the session's project, such as the scratchpad, are not code under review.
+    const project = process.env.CLAUDE_PROJECT_DIR;
+    if (project && !file.startsWith(`${project.replace(/\/$/, '')}/`)) process.exit(0);
+
     // Comments already present in what this call replaces are not "added" — ignore them.
     const priorRaw =
       typeof input.old_string === 'string'
