@@ -195,9 +195,9 @@ sets the two keys and leaves the rest of KDE's power settings to it.
 
 #+begin_src nix
   home.activation.atlasNoIdleSleep = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
-      run kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0
-      run kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendIdleTimeoutSec 0
+    if [ -x /usr/bin/kwriteconfig6 ]; then
+      run /usr/bin/kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendAction 0
+      run /usr/bin/kwriteconfig6 --file powerdevilrc --group AC --group SuspendAndShutdown --key AutoSuspendIdleTimeoutSec 0
     fi
   '';
 #+end_src
@@ -221,7 +221,7 @@ file, as SELinux keeps sshd from reading one that links into the Nix store.
         run sh -c 'printf "%s\n" "$1" >> "$2"' _ ${lib.escapeShellArg key} "$keys"
       fi
       run chmod 600 "$keys"
-      command -v restorecon >/dev/null 2>&1 && run restorecon "$keys" || true
+      [ -x /usr/sbin/restorecon ] && run /usr/sbin/restorecon "$keys" || true
     '';
 #+end_src
 
@@ -231,6 +231,8 @@ keyd gives the Magic Keyboard Colemak and the nav and symbol layers that
 Karabiner gives the Macs: Caps held for =hnei= arrows, right Option for
 symbols, and the taps. The image builds keyd in; home-manager's =keyd-setup=
 writes its config to =/etc/keyd= and reloads it (provision.sh runs it).
+Activation reaches KDE's own tools by their full path, as home-manager runs it
+without =/usr/bin= on its PATH.
 
 Three of the taps send shortcuts for the desktop to catch. KDE already takes
 Meta+Tab, which a right-Shift tap sends, for switching windows; the other two
@@ -241,7 +243,7 @@ missing. KDE reads them at the next login.
 
 #+begin_src nix
   home.activation.atlasKdeShortcuts = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    if command -v kwriteconfig6 >/dev/null 2>&1; then
+    if [ -x /usr/bin/kwriteconfig6 ]; then
       file=kglobalshortcutsrc
       tab=$(printf '\t')
       # with KEYS: the key list plus EXTRA, unless it's there already
@@ -252,16 +254,16 @@ missing. KDE reads them at the next login.
         esac
       }
       # KWin's entries read "keys,default keys,name"
-      current=$(kreadconfig6 --file "$file" --group kwin --key Expose)
+      current=$(/usr/bin/kreadconfig6 --file "$file" --group kwin --key Expose)
       default="Ctrl+F9''${tab}Meta+F9"
       keys=$(with "''${current%%,*}" "Ctrl+Alt+W")
       [ -n "''${current%%,*}" ] || keys=$(with "$default" "Ctrl+Alt+W")
       want="$keys,$default,Toggle Present Windows (Current desktop)"
-      [ "$current" = "$want" ] || run kwriteconfig6 --file "$file" --group kwin --key Expose "$want"
+      [ "$current" = "$want" ] || run /usr/bin/kwriteconfig6 --file "$file" --group kwin --key Expose "$want"
       # A service's entry is the keys alone
-      current=$(kreadconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch)
+      current=$(/usr/bin/kreadconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch)
       keys=$(with "''${current:-Alt+Space''${tab}Alt+F2''${tab}Search}" "Meta+Ctrl+Alt+Shift+Space")
-      [ "$current" = "$keys" ] || run kwriteconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch "$keys"
+      [ "$current" = "$keys" ] || run /usr/bin/kwriteconfig6 --file "$file" --group services --group org.kde.krunner.desktop --key _launch "$keys"
     fi
   '';
 #+end_src
