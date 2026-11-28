@@ -168,7 +168,7 @@ say "atlas's secrets"
 at "install -d -m 700 ~/.config/sops/age ~/.config/nix-secrets"
 at "umask 077; cat > ~/.config/sops/age/atlas.txt" <"$atlas_dir/age.txt"
 at "umask 077; cat > ~/.config/nix-secrets/atlas-secrets.yaml" <"$secrets/atlas-secrets.yaml"
-COPYFILE_DISABLE=1 tar -C "$secrets" -cf - --exclude='*.bak*' atlas-services | at "tar -C ~/.config/nix-secrets -xf -"
+COPYFILE_DISABLE=1 tar -C "$secrets" -cf - --no-mac-metadata --no-xattrs --exclude='*.bak*' atlas-services | at "tar -C ~/.config/nix-secrets -xf -"
 at "rm -f ~/.config/sops/age/system_keys.txt ~/.config/nix-secrets/secrets.yaml"
 
 # 7. Nix and home-manager

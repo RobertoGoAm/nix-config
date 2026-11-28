@@ -70,5 +70,5 @@ fi
 cat <<EOF
 atlas-setup: done.
 Reboot so the docker group applies to your session and to the runners.
-Then install Nix and home-manager with nix-config's bootstrap (images/atlas/README.md, step 4).
+images/atlas/provision.sh, run from the Mac, does this and everything after it.
 EOF
