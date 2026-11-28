@@ -186,8 +186,8 @@ in
             {
               name = "turbo-console-log";
               publisher = "chakrounanas";
-              version = "3.29.0";
-              sha256 = "sha256-jBYGGM822gwKmDu4d+CcI/n6rASFtkky/ZqK26ymJnM=";
+              version = "3.30.1";
+              sha256 = "sha256-nKD1hquSFcHPpTkKhRadb4QS5g/IUiDsPvSVnWFWZuE=";
             }
             {
               name = "vite";
