@@ -140,6 +140,13 @@ directly above it.
         perseus = "x86_64-linux";
 #+end_src
 
+atlas is the gaming and CI desktop: Bazzite from images/atlas underneath, so
+it gets a standalone home-manager config like perseus, not a NixOS system.
+
+#+begin_src nix
+        atlas = "x86_64-linux";
+#+end_src
+
 * bootstrap-hosts-marker (do not remove)
 
 #+begin_src nix

@@ -129,6 +129,11 @@
         vulcan = "aarch64-darwin";
         perseus = "x86_64-linux";
 
+        # atlas is the gaming and CI desktop: Bazzite from images/atlas underneath, so
+        # it gets a standalone home-manager config like perseus, not a NixOS system.
+
+        atlas = "x86_64-linux";
+
         # bootstrap-hosts-marker (do not remove)
 
       };

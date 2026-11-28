@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# atlas-setup: the one-time steps a running atlas needs and an image can't carry, because they
+# write to /etc and /var for one user. Run it once as your user, after the first boot into the
+# atlas image; it asks for sudo. Safe to run again.
+
+set -euo pipefail
+
+user=$(id -un)
+if [ "$user" = root ]; then
+  echo "atlas-setup: run this as your own user, not as root" >&2
+  exit 1
+fi
+
+# The hostname, so the Mac reaches this machine as atlas.local
+sudo hostnamectl hostname atlas
+
+# The docker group
+# On Fedora Atomic a package's groups live in /usr/lib/group, which usermod can't edit, so the
+# group is copied into /etc/group first.
+if ! grep -q '^docker:' /etc/group; then
+  grep '^docker:' /usr/lib/group | sudo tee -a /etc/group >/dev/null
+fi
+sudo usermod -aG docker "$user"
+
+# Linger
+# The CI runners are systemd user services. Linger starts them at boot, before anyone logs in,
+# and keeps them running when Gaming Mode's session ends.
+sudo loginctl enable-linger "$user"
+
+# Docker at boot, and SSH so the Mac can reach this machine
+sudo systemctl enable --now docker.service sshd.service
+
+cat <<EOF
+atlas-setup: done.
+Reboot so the docker group applies to your session and to the runners.
+Then install Nix and home-manager with nix-config's bootstrap (images/atlas/README.md, step 4).
+EOF

@@ -49,8 +49,13 @@ fetch() {
 }
 
 install_nix() {
+  # Fedora Atomic (Bazzite, Silverblue) has a read-only root, so the installer's ostree mode
+  # bind-mounts the store from /var onto /nix, a mount point the image has to provide
+  # (images/atlas does).
+  local planner=""
+  [ -e /run/ostree-booted ] && planner=ostree
   command -v nix >/dev/null 2>&1 || \
-    fetch https://install.determinate.systems/nix | sh -s -- install --no-confirm
+    fetch https://install.determinate.systems/nix | sh -s -- install ${planner:+"$planner"} --no-confirm
   # shellcheck disable=SC1091
   [ -e /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh ] && \
     . /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
@@ -346,8 +351,13 @@ if [ "$OS" = "Darwin" ]; then
   eval "$(/opt/homebrew/bin/brew shellenv)"
   brew install git sops age age-plugin-yubikey 2>/dev/null || true
 elif [ "$OS" = "Linux" ]; then
-  bold "APT bootstrap tools"
-  sudo apt-get update -y && sudo apt-get install -y git curl sops age || true
+  if command -v apt-get >/dev/null 2>&1; then
+    bold "APT bootstrap tools"
+    sudo apt-get update -y && sudo apt-get install -y git curl sops age || true
+  else
+    # Fedora Atomic ships git and curl, and sops and age come from Nix with the rest.
+    bold "No apt-get: using the git and curl already installed"
+  fi
 fi
 
 # 5. Nix.
