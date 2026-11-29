@@ -108,6 +108,164 @@ function wrap(text, cols) {
   return out;
 }
 
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", nbsp: " ", "#39": "'" };
+const unentity = (s) => s.replace(/&(amp|lt|gt|quot|apos|nbsp|#39);/g, (_, e) => ENTITIES[e]);
+
+const INLINE = new RegExp([
+  /\\([\\`*_{}[\]()#+\-.!|~<>])/.source,
+  /(`+)(.+?)\2/.source,
+  /!\[([^\]]*)\]\(([^)\s]*)[^)]*\)/.source,
+  /\[([^\]]+)\]\(([^)\s]+)[^)]*\)/.source,
+  /<(https?:\/\/[^>\s]+)>/.source,
+  /(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])/.source,
+  /\*\*(.+?)\*\*|__(.+?)__/.source,
+  /~~(.+?)~~/.source,
+  /(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])|(?<![\w_])_(?![\s_])(.+?)(?<![\s_])_(?![\w_])/.source,
+  /<\/?[a-zA-Z][^>]*>/.source,
+].join("|"), "g");
+
+function inline(text, style = {}) {
+  const runs = [];
+  const add = (s, extra = {}) => { if (s) runs.push({ text: unentity(s), ...style, ...extra }); };
+  let last = 0;
+  for (const m of text.matchAll(INLINE)) {
+    add(text.slice(last, m.index));
+    last = m.index + m[0].length;
+    if (m[1] != null) add(m[1]);
+    else if (m[3] != null) runs.push({ text: m[3], ...style, code: true });
+    else if (m[5] != null) add(`▣ ${m[4] || "image"}`, { url: m[5] });
+    else if (m[6] != null) runs.push(...inline(m[6], { ...style, url: m[7] }));
+    else if (m[8] != null) add(m[8], { url: m[8] });
+    else if (m[9] != null) add(m[9], { url: m[9] });
+    else if (m[10] != null || m[11] != null) runs.push(...inline(m[10] ?? m[11], { ...style, bold: true }));
+    else if (m[12] != null) runs.push(...inline(m[12], { ...style, strike: true }));
+    else if (m[13] != null || m[14] != null) runs.push(...inline(m[13] ?? m[14], { ...style, italic: true }));
+  }
+  add(text.slice(last));
+  return runs;
+}
+
+const runsText = (runs) => runs.map((x) => x.text).join("");
+
+function sliceRuns(runs, from, to) {
+  const out = [];
+  let at = 0;
+  for (const x of runs) {
+    const a = Math.max(from, at), b = Math.min(to, at + x.text.length);
+    if (a < b) out.push({ ...x, text: x.text.slice(a - at, b - at) });
+    at += x.text.length;
+  }
+  return out;
+}
+
+function wrapRuns(runs, cols) {
+  const text = runsText(runs);
+  if (text.length <= cols) return [runs];
+  const rows = [];
+  let from = 0;
+  while (text.length - from > cols) {
+    let cut = text.lastIndexOf(" ", from + cols);
+    if (cut <= from + cols / 2) cut = from + cols;
+    rows.push(sliceRuns(runs, from, cut));
+    from = cut;
+    while (text[from] === " ") from++;
+  }
+  if (from < text.length) rows.push(sliceRuns(runs, from, text.length));
+  return rows;
+}
+
+const tableCells = (line) => {
+  const cells = [];
+  let cell = "";
+  const s = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\\" && s[i + 1] === "|") { cell += "|"; i++; }
+    else if (s[i] === "|") { cells.push(cell.trim()); cell = ""; }
+    else cell += s[i];
+  }
+  cells.push(cell.trim());
+  return cells;
+};
+
+/**
+ * Markdown as rows of at most cols characters: { pre, runs, block }. pre is the
+ * list marker or quote bar, and the indent of the rows a long item wraps onto.
+ * Source lines stay lines, as GitHub draws them.
+ */
+function markdownRows(source, cols) {
+  const rows = [];
+  const lines = String(source ?? "").replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<br\s*\/?>/gi, "\n").split("\n");
+  const push = (runs, pre = "", block = null, hang = pre.length) => {
+    const width = Math.max(10, cols - hang);
+    wrapRuns(runs, width).forEach((part, k) => rows.push({ pre: k === 0 ? pre : " ".repeat(hang), runs: part, block }));
+  };
+  const blank = () => { if (rows.length && rows[rows.length - 1].runs.length) rows.push({ pre: "", runs: [], block: null }); };
+  let fence = null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const open = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (fence) {
+      if (open && open[1][0] === fence[0] && open[1].length >= fence.length && !line.trim().slice(open[1].length).trim()) { fence = null; continue; }
+      const text = untab(line);
+      for (let from = 0; from < Math.max(1, text.length); from += cols - 2) rows.push({ pre: " ", runs: [{ text: text.slice(from, from + cols - 2) || " ", code: true }], block: "code" });
+      continue;
+    }
+    if (open) { fence = open[1]; continue; }
+    if (/^\s*\|.*\|\s*$/.test(line)) {
+      const table = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) table.push(lines[i++]);
+      i--;
+      const rule = (l) => /^\s*\|?(\s*:?-+:?\s*\|)+\s*:?-*:?\s*\|?\s*$/.test(l);
+      const cells = table.map((l) => (rule(l) ? null : tableCells(l).map((c) => inline(c))));
+      const widths = [];
+      for (const row of cells) row?.forEach((c, k) => { widths[k] = Math.max(widths[k] ?? 3, runsText(c).length); });
+      cells.forEach((row, k) => {
+        if (!row) { push([{ text: widths.map((w) => "─".repeat(w)).join("─┼─"), dim: true }]); return; }
+        const runs = [];
+        widths.forEach((w, c) => {
+          if (c > 0) runs.push({ text: " │ ", dim: true });
+          const cell = row[c] ?? [];
+          runs.push(...cell.map((x) => (k === 0 && rule(table[1] ?? "") ? { ...x, bold: true } : x)));
+          runs.push({ text: " ".repeat(w - runsText(cell).length) });
+        });
+        push(runs);
+      });
+      continue;
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { rows.push({ pre: "", runs: [{ text: "─".repeat(Math.min(cols, 72)), dim: true }], block: "rule" }); continue; }
+    const heading = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (heading) {
+      blank();
+      push(inline(heading[2], { bold: true, heading: heading[1].length }), "", "heading");
+      continue;
+    }
+    const quote = /^\s*((?:>\s?)+)(.*)$/.exec(line);
+    if (quote) {
+      const depth = (quote[1].match(/>/g) ?? []).length;
+      push(inline(quote[2], { quote: true }), "│ ".repeat(depth));
+      continue;
+    }
+    const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    if (item) {
+      const indent = "  ".repeat(Math.min(6, Math.floor(untab(item[1]).length / 2)));
+      const task = /^\[([ xX])\]\s+(.*)$/.exec(item[3]);
+      const mark = task ? (task[1] === " " ? "☐ " : "☑ ") : /\d/.test(item[2]) ? `${item[2]} ` : "• ";
+      push(inline(task ? task[2] : item[3], task && task[1] !== " " ? { dim: true } : {}), indent + mark);
+      continue;
+    }
+    const lead = Math.min(12, untab(line).match(/^ */)[0].length);
+    const runs = inline(line.trim());
+    if (!runsText(runs).trim()) {
+      if (!line.trim()) blank();
+      continue;
+    }
+    push(runs, " ".repeat(lead));
+  }
+  while (rows.length && !rows[rows.length - 1].runs.length) rows.pop();
+  while (rows.length && !rows[0].runs.length) rows.shift();
+  return rows;
+}
+
 const pipelineMark = (t, status) => {
   const s = String(status ?? "none").toLowerCase();
   if (s === "success") return { text: "✓", color: t.done, label: "pipeline passed" };
@@ -167,6 +325,7 @@ export default class Mrs extends View {
     this.editor = TextareaState.new({ placeholder: "Comment (markdown)", rows: 3 });
     this.editor.set_auto_grow(3, 10);
     this.editor.on("submit", (_e, cx) => this.save(cx));
+    this.approvedAt = {};
     if (checking()) return;
     let saved = null;
     try { saved = JSON.parse(localStorage.getItem(`sel:${this.scope}`) ?? "null"); } catch { saved = null; }
@@ -179,6 +338,7 @@ export default class Mrs extends View {
     this.barView = this.stored("barView", "mrs");
     this.filePick = 0;
     this.known = this.stored(`known:${this.scope}`, null);
+    this.approvedAt = this.stored(`approved:${this.scope}`, {});
     this.seen = this.stored(`seen:${this.scope}`, null);
     try { this.handled = Number(localStorage.getItem(`handled:${this.scope}`)) || 0; } catch { this.handled = 0; }
     this.loadList(cx);
@@ -275,9 +435,13 @@ export default class Mrs extends View {
         this.listAt = Date.now();
         const mrs = this.ordered();
         const shown = mrs.find((m) => m.iid === this.iid);
-        if (!shown && mrs.length && !this.editing) {
-          this.iid = (mrs.find((m) => m.review && !m.mine) ?? mrs[0]).iid;
-          this.loadDetail(cx);
+        const present = new Set(list.mrs?.map((m) => m.iid) ?? []);
+        for (const iid of Object.keys(this.approvedAt)) if (!present.has(Number(iid))) delete this.approvedAt[iid];
+        this.store(`approved:${this.scope}`, this.approvedAt);
+        if (!shown && !this.editing) {
+          const first = this.iid == null ? this.nextUp(mrs) ?? mrs[0] : null;
+          if (first) { this.iid = first.iid; this.loadDetail(cx); }
+          else if (this.iid != null) this.loadDetail(cx, true);
         } else if (shown && (!this.detail || this.detail.mr.iid !== shown.iid || this.changedSince(shown))) {
           if (!this.editing) this.loadDetail(cx, Boolean(this.detail));
         }
@@ -340,6 +504,10 @@ export default class Mrs extends View {
       try {
         const detail = await helper(["show", this.folder, String(iid)]);
         if (token !== this.token) return;
+        if (!/^open/.test(String(detail.mr?.state ?? "open")) && this.list && !this.list.mrs?.some((m) => m.iid === iid)) {
+          this.moveOn(cx, iid);
+          return;
+        }
         const keep = this.detail?.mr.iid === iid ? this.anchor() : detail.state?.pos ?? this.savedAnchor(iid);
         this.detail = detail;
         this.detailError = null;
@@ -359,10 +527,43 @@ export default class Mrs extends View {
     cx.notify();
   }
 
-  ordered() {
-    const mrs = this.list?.mrs ?? [];
-    return GROUPS.flatMap((g) => mrs.filter(g.test));
+  /** Reviewed puts the ones approved here first, the latest on top. */
+  groupItems(g) {
+    const items = (this.list?.mrs ?? []).filter(g.test);
+    if (g.id !== "reviewed") return items;
+    const at = (m) => this.approvedAt[m.iid] ?? 0;
+    return items.map((m, k) => ({ m, k })).sort((a, b) => at(b.m) - at(a.m) || a.k - b.k).map((x) => x.m);
   }
+
+  ordered() {
+    return GROUPS.flatMap((g) => this.groupItems(g));
+  }
+
+  nextUp(mrs) {
+    return mrs.find(GROUPS[0].test) ?? mrs.find(GROUPS[1].test) ?? null;
+  }
+
+  moveOn(cx, gone) {
+    const next = this.nextUp(this.ordered());
+    this.say(`${this.ref(gone)} is no longer open.`);
+    if (next) {
+      this.pick = this.ordered().indexOf(next);
+      this.open(cx, next.iid);
+      return;
+    }
+    this.token++;
+    this.iid = null;
+    this.detail = null;
+    this.detailError = null;
+    this.loadingDetail = false;
+    this.rows = [];
+    this.cur = 0;
+    this.visual = null;
+    this.confirm = null;
+    try { localStorage.setItem(`sel:${this.scope}`, "null"); } catch {}
+  }
+
+  filesShown() { return this.barView === "files" && Boolean(this.detail); }
 
   open(cx, iid) {
     if (iid === this.iid && this.detail?.mr.iid === iid) { this.side = "diff"; return; }
@@ -407,9 +608,10 @@ export default class Mrs extends View {
       for (const text of wrap(dr.body, cols - 4)) push({ kind: "draft", file: fi, draft: dr.id, text, reply });
     };
 
-    if (d.mr.description?.trim()) {
+    const description = markdownRows(d.mr.description, cols - 2);
+    if (description.length) {
       push({ kind: "title", text: "Description" });
-      for (const text of wrap(d.mr.description, cols)) push({ kind: "text", text });
+      for (const md of description) push({ kind: "md", ...md });
       push({ kind: "gap" });
     }
     let longest = 0;
@@ -525,6 +727,7 @@ export default class Mrs extends View {
   }
 
   showBar(view) {
+    if (view === "files" && !this.detail) { this.say("Open a request to see its files."); return; }
     this.bar = true;
     this.store("bar", true);
     if (view && view !== this.barView) { this.barView = view; this.store("barView", view); }
@@ -641,12 +844,13 @@ export default class Mrs extends View {
 
   say(text, error = false) { this.flash = { text, error, at: Date.now() }; }
 
-  act(cx, label, args, done) {
+  act(cx, label, args, done, after) {
     if (this.busy) return;
     this.busy = label;
     cx.spawn(async (cx) => {
       try {
         await helper(args);
+        after?.();
         if (done) this.say(done);
         this.loadDetail(cx, true);
         this.loadList(cx, true);
@@ -747,7 +951,10 @@ export default class Mrs extends View {
   approve(cx) {
     const mr = this.detail?.mr;
     if (!mr) return;
-    if (mr.approved_by_me) { this.act(cx, "Revoking…", ["unapprove", this.folder, String(mr.iid)], "Approval revoked."); return; }
+    if (mr.approved_by_me) {
+      this.act(cx, "Revoking…", ["unapprove", this.folder, String(mr.iid)], "Approval revoked.", () => this.approvedHere(mr.iid, false));
+      return;
+    }
     if (!mr.can_approve) { this.say(mr.author === this.detail.me ? "You can't approve your own request." : "You can't approve this one.", true); return; }
     const n = this.detail.drafts?.length ?? 0;
     if (this.github() && n) {
@@ -759,7 +966,17 @@ export default class Mrs extends View {
       }
       this.confirm = null;
     }
-    this.act(cx, "Approving…", ["approve", this.folder, String(mr.iid)], "Approved.");
+    this.act(cx, "Approving…", ["approve", this.folder, String(mr.iid)], "Approved.", () => this.approvedHere(mr.iid, true));
+  }
+
+  /** Moves the request into Reviewed at once, without waiting for the list. */
+  approvedHere(iid, approved) {
+    if (approved) this.approvedAt[iid] = Date.now();
+    else delete this.approvedAt[iid];
+    this.store(`approved:${this.scope}`, this.approvedAt);
+    const m = this.list?.mrs?.find((x) => x.iid === iid);
+    if (m) m.reviewed = approved;
+    this.pick = Math.max(0, this.ordered().findIndex((x) => x.iid === this.iid));
   }
 
   github() { return (this.detail?.forge ?? this.list?.forge) === "github"; }
@@ -828,7 +1045,7 @@ export default class Mrs extends View {
     else if (k === "b") this.toggleBar();
     else if (k === "f") this.showBar(this.side === "list" && this.barView === "files" ? "mrs" : "files");
     else if (k === "escape") { this.visual = null; this.confirm = null; this.flash = null; if (this.side === "list") this.side = "diff"; }
-    else if (this.side === "list" && this.barView === "files") {
+    else if (this.side === "list" && this.filesShown()) {
       const files = this.orderedFiles();
       const picked = files[this.filePick];
       if (k === "n" || k === "down") this.filePick = Math.min(files.length - 1, this.filePick + 1);
@@ -921,7 +1138,7 @@ export default class Mrs extends View {
   }
 
   listPane(t) {
-    const files = this.barView === "files";
+    const files = this.filesShown();
     const chip = (id, label, on) => div().id(`bar-${id}`).px(8).py(2).rounded(5).cursor_pointer().text_size(12)
       .when(on, (el) => el.bg(t.selected).font_semibold())
       .when(!on, (el) => el.text_color(t.dim))
@@ -949,7 +1166,7 @@ export default class Mrs extends View {
       const mrs = this.ordered();
       let i = 0;
       blocks = GROUPS.map((g) => {
-        const items = (this.list?.mrs ?? []).filter(g.test);
+        const items = this.groupItems(g);
         if (!items.length) return null;
         return v_flex().gap(2).flex_none()
           .child(div().px(10).pt(10).pb(4).text_size(11).text_color(t.muted).child(`${g.label} · ${items.length}`))
@@ -1014,6 +1231,13 @@ export default class Mrs extends View {
     if (r.kind === "hunk") return base.px(10).text_color(t.dim).bg(t.raised + "80").child(div().truncate().child(r.text));
     if (r.kind === "title") return base.px(10).font_semibold().text_color(t.muted).child(r.text);
     if (r.kind === "text") return base.px(12).text_color(t.dim).child(div().truncate().child(r.text || " "));
+    if (r.kind === "md") {
+      return base.px(12).when(r.block === "code" && !selected, (el) => el.bg(t.raised))
+        .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
+          .when(Boolean(r.pre), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child(r.pre)))
+          .children(r.runs.map((x, k) => this.mdRun(x, t, `md-${i}-${k}`)))
+          .when(!r.runs.length, (el) => el.child(" ")));
+    }
     if (r.kind === "gap") return base;
     if (r.kind === "note" || r.kind === "draft") {
       const draft = r.kind === "draft";
@@ -1035,6 +1259,28 @@ export default class Mrs extends View {
       .child(div().w(numW).flex_none().text_right().text_color(t.dim).child(r.new == null || r.cont ? "" : String(r.new)))
       .child(div().w(Math.ceil(2.5 * cw)).flex_none().text_right().text_color(r.sign === "+" ? t.ansi2 : r.sign === "-" ? t.ansi1 : t.dim).child(r.cont ? "↪" : r.sign === " " ? "" : r.sign))
       .child(this.code(r, t));
+  }
+
+  mdRun(x, t, key) {
+    const url = x.url && this.linkUrl(x.url);
+    const color = url ? t.accent : x.code ? t.ansi3 : x.heading && x.heading <= 2 ? t.accent : x.dim || x.quote ? t.dim : t.foreground;
+    return div().flex_none().whitespace_nowrap().text_color(color)
+      .when(Boolean(x.bold), (el) => el.font_bold())
+      .when(Boolean(x.italic || x.quote), (el) => el.italic())
+      .when(Boolean(x.strike), (el) => el.line_through())
+      .when(Boolean(x.code) && !x.url, (el) => el.bg(t.raised))
+      .when(Boolean(url), (el) => el.id(key).underline().cursor_pointer()
+        .on_click((_e, cx) => { exec("open", [url]).catch(() => {}); cx.stop_propagation(); }))
+      .child(x.text);
+  }
+
+  /** GitLab's /uploads/ links are under the project; other paths under the host. */
+  linkUrl(url) {
+    if (/^https?:\/\//.test(url)) return url;
+    const mr = this.detail?.mr.url ?? "";
+    if (url.startsWith("/uploads/") && mr.includes("/-/")) return mr.replace(/\/-\/.*$/, "") + url;
+    const origin = /^https?:\/\/[^/]+/.exec(mr)?.[0];
+    return origin && url.startsWith("/") ? origin + url : null;
   }
 
   code(r, t) {
@@ -1065,7 +1311,7 @@ export default class Mrs extends View {
     const size = settings().font_size;
     const d = this.detail;
     const flash = this.busy ? { text: this.busy, error: false } : this.flash;
-    const message = this.detailError ?? (!d ? (this.loadingDetail ? "Loading the merge request…" : this.iid == null ? "Pick a merge request." : "") : null);
+    const message = this.detailError ?? (!d ? (this.loadingDetail ? "Loading the merge request…" : this.iid == null ? (this.list && !this.ordered().length ? "No open merge requests." : "Pick a merge request.") : "") : null);
     return v_flex().flex_1().min_w(0).h_full().min_h(0)
       .child(this.header(t) ?? div())
       .child(div().id("mrs-diff-box").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)

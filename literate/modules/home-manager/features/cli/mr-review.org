@@ -17,12 +17,16 @@ kept. The requests come in four groups: waiting for my review, reviewed (I
 approved it on GitLab; on GitHub, which drops the review request once it is
 answered, I approved it or asked for changes), mine, and everyone else's, each
 with its pipeline, its approvals, how many of its
-threads are still open, its size and when it last moved. It is fetched every
+threads are still open, its size and when it last moved. A request I approve
+here goes to the top of Reviewed at once, right under the ones still waiting,
+so =E= goes on to the next one to review. It is fetched every
 two minutes, whether the window is in front or not, and at once when the
 window comes back after half a minute away. The merge request on the right is
 read again when the list says it moved on: a push, an approval, a pipeline
 that finished; the cursor stays on its line, and nothing reloads while a
-comment is being written.
+comment is being written. A request merged or closed gives way to the next
+one waiting for my review, or else one I approved; with neither, the tab shows
+the requests and no files.
 
 A request that comes in, or that starts asking for my review, is announced
 once with a Herdr notification, which shows the tab when clicked, and carries
@@ -31,6 +35,10 @@ there. The requests panel leaves those announcements to the tab for a
 repository that has one, and opens a request clicked there in the tab rather
 than in a tuicr tab of its own; =t= finds the request's tuicr tab before
 opening another.
+
+The merge request's description comes first, drawn as its Markdown reads:
+headings, lists and checkboxes, quotes, tables, code, and links that open in
+the browser when clicked. HTML comments, which templates leave, are dropped.
 
 The diff is every file in one list, each line's threads under it and my
 drafts under those, and at the end the threads that sit on no line: the
