@@ -8,7 +8,10 @@ server:
   grpc_listen_address: 127.0.0.1
   grpc_listen_port: 9096
 
+# Everything listens on 127.0.0.1, so that is also the address Loki gives
+# its own parts: left to itself it picks the tailnet's, where nothing listens.
 common:
+  instance_addr: 127.0.0.1
   path_prefix: /var/lib/loki
   replication_factor: 1
   ring:
@@ -37,6 +40,9 @@ limits_config:
   max_global_streams_per_user: 5000
   ingestion_rate_mb: 8
   ingestion_burst_size_mb: 16
+
+frontend:
+  address: 127.0.0.1
 
 compactor:
   working_directory: /var/lib/loki/compactor

@@ -50,7 +50,7 @@ exporters:
       insecure: true
   prometheusremotewrite:
     endpoint: http://127.0.0.1:9090/api/v1/write
-  otlphttp/loki:
+  otlp_http/loki:
     endpoint: http://127.0.0.1:3100/otlp
 
 service:
@@ -74,4 +74,4 @@ service:
     logs:
       receivers: [otlp]
       processors: [memory_limiter, attributes/denied, redaction, batch]
-      exporters: [otlphttp/loki]
+      exporters: [otlp_http/loki]
