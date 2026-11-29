@@ -238,9 +238,10 @@
           return $?
         fi
 
+        setopt local_options no_monitor no_notify
         local host logs here vul failed=0 name pid
         host=$(hostname -s)
-        logs=$(mktemp -d -t nix-build-all)
+        logs=$(mktemp -d -t nix-build-all.XXXXXX) && [[ -d "$logs" ]] || { echo "nix-build-all: no log directory" >&2; return 1; }
 
         echo "🔐 sudo for $host, asked now so the builds can run unattended..."
         sudo -v || return 1
