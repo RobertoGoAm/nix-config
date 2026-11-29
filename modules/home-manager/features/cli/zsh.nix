@@ -219,6 +219,52 @@
         echo "📌 Checking the pins flake.lock cannot reach..."
         check-pins "$CONFIG_DIR" || true
       };
+
+      # Every machine at once: this Mac through nix-build, then vulcan and
+      # atlas over SSH, each from its own checkout pulled to origin first. vulcan
+      # activates with sudo, so it asks for its password; atlas switches its
+      # home-manager configuration in a user unit of its own, so the switch
+      # survives restarting the services it changes. Stops at the first failure.
+      nix-build-all() {
+        if [[ "$TERM_PROGRAM" != "Apple_Terminal" && -z "$NIX_REBUILD_HERE" && -z "$SSH_CONNECTION" ]]; then
+          _nix_rebuild_in_terminal nix-build-all
+          return $?
+        fi
+
+        echo "🖥️  $(hostname -s)"
+        nix-build || return 1
+
+        echo
+        echo "🖥️  vulcan"
+        ssh -t vulcan 'cd ~/nix-config && git pull --ff-only -q &&
+          sys=$(nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system) &&
+          sudo nix-env -p /nix/var/nix/profiles/system --set "$sys" &&
+          sudo "$sys/sw/bin/darwin-rebuild" activate' || return 1
+
+        echo
+        echo "🖥️  atlas"
+        ssh atlas 'cd ~/nix-config && git pull --ff-only -q &&
+          systemd-run --user --unit atlas-home --collect --wait --quiet bash -lc \
+            ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; cd ~/nix-config && home-manager switch --flake .#robertogoam@atlas --impure";
+          rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' || return 1
+      }
+
+      # Bump flake inputs here, give vulcan and atlas the same flake.lock, then
+      # rebuild all three. If the bump breaks a build, `git restore flake.lock`
+      # here and run nix-build-all, which copies nothing.
+      nix-update-all() {
+        if [[ "$TERM_PROGRAM" != "Apple_Terminal" && -z "$NIX_REBUILD_HERE" && -z "$SSH_CONNECTION" ]]; then
+          _nix_rebuild_in_terminal nix-update-all
+          return $?
+        fi
+
+        echo "🔄 Updating flake inputs..."
+        ( cd "$HOME/nix-config" && nix flake update ) || return 1
+        scp -q "$HOME/nix-config/flake.lock" vulcan:nix-config/flake.lock || return 1
+        scp -q "$HOME/nix-config/flake.lock" atlas:nix-config/flake.lock || return 1
+
+        nix-build-all
+      }
     '';
 
     oh-my-zsh = {
