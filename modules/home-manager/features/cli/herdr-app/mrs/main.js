@@ -52,7 +52,7 @@ function parseDiff(text) {
   const rows = [];
   let o = 0, n = 0;
   for (const line of text.split("\n")) {
-    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line);
+    const m = line.startsWith("@@") ? /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/.exec(line) : null;
     if (m) {
       o = +m[1]; n = +m[2];
       rows.push({ kind: "hunk", text: line });

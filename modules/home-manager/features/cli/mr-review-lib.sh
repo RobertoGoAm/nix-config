@@ -70,9 +70,13 @@ colour_side() {
 
 # The diffs the forge left out as too large, made here from the two commits
 # with git, in the forge's shape (from the first @@ on), when they come to
-# less than LARGE_DIFF bytes. Past that the file stays too large, but with its
-# real line counts as add and del, so the tab never reads +0 -0 for it.
-LARGE_DIFF=2000000
+# less than LARGE_DIFF bytes with no line longer than LONG_LINE: Herdr's mod
+# engine gives each step a small budget, and the tab reads a diff character
+# by character, so a bigger one (a JSONL fixture's 50 KB lines) would stop it
+# drawing anything. Past that the file stays too large, but with its real
+# line counts as add and del, so the tab never reads +0 -0 for it.
+LARGE_DIFF=200000
+LONG_LINE=2000
 
 fill_large() {
   local out=$1 dir=$2 i old new d counts
@@ -81,7 +85,8 @@ fill_large() {
   while IFS=$'\t' read -r i old new; do
     d=$(git diff --no-color --no-ext-diff -U3 "$old_rev" "$new_rev" -- "$old" "$new" 2>/dev/null | sed -n '/^@@/,$p') || continue
     counts=$(git diff --numstat "$old_rev" "$new_rev" -- "$old" "$new" 2>/dev/null | awk '{a += $1; r += $2} END {printf "%d %d", a, r}')
-    if [ -n "$d" ] && [ "${#d}" -lt "$LARGE_DIFF" ]; then
+    if [ -n "$d" ] && [ "${#d}" -lt "$LARGE_DIFF" ] &&
+      [ "$(printf '%s\n' "$d" | awk '{ if (length > m) m = length } END { print m + 0 }')" -lt "$LONG_LINE" ]; then
       printf '%s\n' "$d" | jq -Rsc --argjson i "$i" '{i: $i, diff: ., too_large: false}'
     else
       jq -nc --argjson i "$i" --arg c "$counts" '{i: $i, too_large: true, add: ($c | split(" ")[0] | tonumber), del: ($c | split(" ")[1] | tonumber)}'

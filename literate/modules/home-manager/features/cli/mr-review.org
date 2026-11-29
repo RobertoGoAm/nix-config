@@ -162,8 +162,11 @@ the same colours as the terminals beside it. A file too large or generated,
 or one bat fails on, is drawn plain.
 
 A diff the forge leaves out as too large is made here instead, from the
-same two commits with =git diff=, when it comes to under 2 MB; past that
-the file stays too large but shows its real line counts. A file with no
+same two commits with =git diff=, when it comes to under 200 KB with no
+line over 2,000 characters; past that the file stays too large but shows
+its real line counts. The limit is the tab's: Herdr gives a mod's every step
+a small budget, and the tab reads each diff character by character, so a
+bigger one (a JSONL fixture's 50 KB lines) stopped it drawing the request. A file with no
 diff at all says why: a rename, or a mode change, an empty or a binary
 file.
 
