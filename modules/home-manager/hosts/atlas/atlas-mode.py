@@ -137,8 +137,19 @@ def game():
 
 
 def big_picture():
-    """Whether Big Picture's window is open. Steam draws it through XWayland."""
-    return quietly(["xdotool", "search", "--name", f"^{re.escape(BIG_PICTURE)}$"]) == 0
+    """Whether Big Picture's window is open. Steam draws it through XWayland.
+
+    It's looked for in xwininfo's list of every window: xdotool's name search
+    misses this one window although X reports its name.
+    """
+    try:
+        tree = subprocess.run(
+            ["xwininfo", "-root", "-tree"],
+            capture_output=True, text=True, check=False, timeout=10, env=session_env(),
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return f'"{BIG_PICTURE}": (' in tree
 
 
 def alive(pid):
