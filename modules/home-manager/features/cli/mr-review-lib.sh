@@ -9,38 +9,89 @@ side() {
   awk -v keep="$1" '/^@@/ { next } substr($0, 1, 1) == " " || substr($0, 1, 1) == keep { print substr($0, 2) }'
 }
 
-# bat colours a side with the terminal's own sixteen colours (theme ansi),
-# so the tab can paint them in Herdr's theme. PHP is named outright: a hunk
-# has no <?php for bat to switch PHP on from.
+# The line numbers one side of a diff shows, in diff order: the old side's
+# context and removed lines, or the new side's context and added lines.
+numbers() {
+  awk -v keep="$1" '
+    /^@@/ { s = $0; sub(/^@@ -/, "", s); o = s + 0; sub(/^[0-9,]* \+/, "", s); n = s + 0; next }
+    { c = substr($0, 1, 1) }
+    c == " " { print (keep == "-" ? o : n); o++; n++; next }
+    c == "-" { if (keep == "-") print o; o++; next }
+    c == "+" { if (keep == "+") print n; n++ }'
+}
+
+# bat colours with the terminal's own sixteen colours (theme ansi), so the
+# tab can paint them in Herdr's theme. A side's hunks run together have no
+# <?php for bat to switch PHP on from, so PHP is named outright there; a
+# whole file ("whole") has it.
 colour() {
   local path=$1
-  case "$path" in
-  *.php) bat --color=always --theme=ansi --style=plain --paging=never --tabs=0 -l "PHP Source" ;;
+  case "$path:${2:-}" in
+  *.php:) bat --color=always --theme=ansi --style=plain --paging=never --tabs=0 -l "PHP Source" ;;
   *) bat --color=always --theme=ansi --style=plain --paging=never --tabs=0 --file-name="$path" ;;
   esac
 }
 
+# A commit of the request, in the checkout: fetched from origin when it
+# isn't, by its sha or else through the refs given (the request's head and
+# its target branch). Objects only: no ref and no FETCH_HEAD changes.
+have() { git cat-file -e "$1^{commit}" 2>/dev/null; }
+
+revisions() {
+  local out=$1 head base
+  shift
+  old_rev='' new_rev=''
+  head=$(jq -r '.mr.refs.head_sha // .mr.sha // empty' "$out")
+  base=$(jq -r '.mr.refs.base_sha // empty' "$out")
+  [ -n "$head" ] && [ -n "$base" ] || return 0
+  if ! have "$head" || ! have "$base"; then
+    GIT_TERMINAL_PROMPT=0 timeout 30 git fetch -q --no-tags --no-write-fetch-head origin "$head" "$base" </dev/null 2>/dev/null ||
+      GIT_TERMINAL_PROMPT=0 timeout 30 git fetch -q --no-tags --no-write-fetch-head origin "$@" </dev/null 2>/dev/null
+  fi
+  have "$head" && have "$base" || return 0
+  old_rev=$(git merge-base "$base" "$head" 2>/dev/null) || return 0
+  new_rev=$head
+}
+
+# One side of a file's diff, coloured, a line per line the diff shows. From
+# the whole file at that side's commit, so a hunk that starts inside a
+# comment or a string colours as one; from the hunks alone when the file
+# isn't there or is too large.
+colour_side() {
+  local keep=$1 rev=$2 path=$3 diff=$4 size
+  size=$( [ -n "$rev" ] && git cat-file -s "$rev:$path" 2>/dev/null || echo 0)
+  if [ "$size" -gt 0 ] && [ "$size" -lt 2000000 ]; then
+    awk 'NR == FNR { want[++k] = $1; next } { line[FNR] = $0 } END { for (i = 1; i <= k; i++) print line[want[i]] }' \
+      <(printf '%s\n' "$diff" | numbers "$keep") <(git show "$rev:$path" | colour "$path" whole)
+  else
+    printf '%s\n' "$diff" | side "$keep" | colour "$path"
+  fi
+}
+
 # Adds hl_old and hl_new to each file of the show answer in $1: its sides'
 # lines, coloured with ANSI escapes, in diff order. null when there is
-# nothing worth colouring or bat fails; the tab then draws plain text.
+# nothing worth colouring or bat fails; the tab then draws plain text. $2 is
+# the request's number, and the rest the refs that hold its commits.
 highlight() {
-  local out=$1 dir i=0 path diff
+  local out=$1 num=$2 dir i=0 old_path path diff
+  shift 2
   dir=$(dirname "$out")
-  while IFS= read -r -d '' path && IFS= read -r -d '' diff; do
+  revisions "$out" "$@"
+  while IFS= read -r -d '' old_path && IFS= read -r -d '' path && IFS= read -r -d '' diff; do
     (
       if [ -n "$diff" ] && [ "${#diff}" -lt 400000 ] &&
-        old=$(printf '%s\n' "$diff" | side - | colour "$path" 2>/dev/null) &&
-        new=$(printf '%s\n' "$diff" | side + | colour "$path" 2>/dev/null); then
+        old=$(colour_side - "$old_rev" "$old_path" "$diff" 2>/dev/null) &&
+        new=$(colour_side + "$new_rev" "$path" "$diff" 2>/dev/null); then
         jq -nc --arg old "$old" --arg new "$new" '{old: ($old | split("\n")), new: ($new | split("\n"))}'
       else
         echo '{"old": null, "new": null}'
       fi >"$dir/hl.$i"
     ) &
     i=$((i + 1))
-  done < <(jq -j '.files[] | (.new_path // .old_path), "\u0000", (if .too_large or .generated then "" else .diff end), "\u0000"' "$out")
+  done < <(jq -j '.files[] | (.old_path // .new_path), "\u0000", (.new_path // .old_path), "\u0000", (if .too_large or .generated then "" else .diff end), "\u0000"' "$out")
   wait
   for ((j = 0; j < i; j++)); do cat "$dir/hl.$j"; done >"$dir/hl"
-  state_file . "$2"
+  state_file . "$num"
   state >"$dir/state"
   jq -c --slurpfile hl "$dir/hl" --slurpfile st "$dir/state" \
     '.files |= [to_entries[] | .value + {hl_old: $hl[.key].old, hl_new: $hl[.key].new}] | .state = $st[0]' "$out"

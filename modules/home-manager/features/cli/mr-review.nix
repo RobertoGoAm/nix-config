@@ -18,13 +18,18 @@
 # counters at that line, both of them even on a line only one side has. The
 # mod keeps those counters on every row it draws for that.
 
-# =show= also colours the code. Each file's old side (its context and removed
-# lines) and new side (context and added lines) go through =bat= as two files
-# of their own, hunks run together, with bat's =ansi= theme: the sixteen
+# =show= also colours the code. Each file goes through =bat= whole, at the
+# merge base for its old side and at the request's head for its new side,
+# and the lines the diff shows are picked out of that: a hunk that starts
+# inside a comment or a string, or in the middle of a JSON object, colours as
+# it does in the file. The two commits are read from the checkout, fetched
+# from =origin= when they aren't there (objects only: no branch, tag or
+# =FETCH_HEAD= moves). Without them, or for a file over 2 MB, the sides' hunks
+# go through bat run together, PHP named outright as a hunk rarely has the
+# =<?php= bat would switch PHP on from. bat uses its =ansi= theme: the sixteen
 # terminal colours, which the tab paints in Herdr's theme, so the diff takes
-# the same colours as the terminals beside it. PHP is named outright, as a
-# hunk rarely has the =<?php= bat would switch PHP on from. A file too large
-# or generated, or one bat fails on, is drawn plain.
+# the same colours as the terminals beside it. A file too large or generated,
+# or one bat fails on, is drawn plain.
 
 # A repository on GitHub goes to =mr-review-github= (=mr-review-github.sh=),
 # which answers the same calls in the same shapes, so the tab knows one helper.

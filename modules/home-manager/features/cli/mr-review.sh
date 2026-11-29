@@ -207,7 +207,7 @@ show)
      drafts: [($drafts | add // [])[] | {
        id, body: .note, reply_to: .discussion_id,
        at: (if .position and .position.position_type == "text" then (.position | pos) else null end)}]}' >"$tmp/out"
-  highlight "$tmp/out" "${num:-${iid:-}}"
+  highlight "$tmp/out" "$iid" "refs/merge-requests/$iid/head" "refs/heads/$(jq -r .mr.target "$tmp/out")"
   ;;
 
 comment)

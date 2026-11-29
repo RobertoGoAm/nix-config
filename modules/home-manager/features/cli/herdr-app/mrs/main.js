@@ -1235,9 +1235,10 @@ export default class Mrs extends View {
     if (r.kind === "text") return base.px(12).text_color(t.dim).child(div().truncate().child(r.text || " "));
     if (r.kind === "md") {
       return base.px(12).when(r.block === "code" && !selected, (el) => el.bg(t.raised))
+        .when(r.block === "heading" && !selected, (el) => el.bg(t.accent + "24"))
         .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
           .when(Boolean(r.pre), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child(r.pre)))
-          .children(r.runs.map((x) => this.mdRun(x, t)))
+          .children(r.runs.map((x) => this.mdRun(x, t, size)))
           .when(!r.runs.length, (el) => el.child(" ")));
     }
     if (r.kind === "gap") return base;
@@ -1263,11 +1264,12 @@ export default class Mrs extends View {
       .child(this.code(r, t));
   }
 
-  mdRun(x, t) {
+  mdRun(x, t, size) {
     const url = x.url && this.linkUrl(x.url);
-    const color = url ? t.accent : x.code ? t.ansi3 : x.heading && x.heading <= 2 ? t.accent : x.dim || x.quote ? t.dim : t.foreground;
+    const color = url ? t.accent : x.code ? t.ansi3 : x.heading ? t.accent : x.dim || x.quote ? t.dim : t.foreground;
     return div().flex_none().whitespace_nowrap().text_color(color)
       .when(Boolean(x.bold), (el) => el.font_bold())
+      .when(x.heading <= 2, (el) => el.text_size(Math.round(size * 1.15)))
       .when(Boolean(x.italic || x.quote), (el) => el.italic())
       .when(Boolean(x.strike), (el) => el.line_through())
       .when(Boolean(x.code) && !x.url, (el) => el.bg(t.raised))

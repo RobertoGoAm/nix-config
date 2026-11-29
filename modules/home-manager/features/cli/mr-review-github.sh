@@ -150,7 +150,7 @@ show)
      mr: {iid: $p.number, title: $p.title, description: ($p.body // ""),
           author: $p.user.login, author_name: $p.user.login,
           source: $p.head.ref, target: $p.base.ref, url: $p.html_url,
-          draft: $p.draft, state: $p.state, sha: $p.head.sha, refs: null,
+          draft: $p.draft, state: $p.state, sha: $p.head.sha, refs: {base_sha: $p.base.sha, head_sha: $p.head.sha},
           merge_status: $p.mergeable_state,
           pipeline: ($g.commits.nodes[0].commit.statusCheckRollup.state | ci),
           pipeline_url: ($p.html_url + "/checks"),
@@ -179,7 +179,7 @@ show)
        + (if $pending and ($pending.body // "") != "" then [{id: $pending.id, body: $pending.body, reply_to: null, at: null}] else [] end))}' \
     --slurpfile pr "$tmp/pr" --slurpfile files "$tmp/files" --slurpfile comments "$tmp/comments" --slurpfile graph "$tmp/graph" \
     >"$tmp/out"
-  highlight "$tmp/out" "${num:-${iid:-}}"
+  highlight "$tmp/out" "${num:-${iid:-}}" "refs/pull/${num:-${iid:-}}/head" "refs/heads/$(jq -r .mr.target "$tmp/out")"
   ;;
 
 comment)
