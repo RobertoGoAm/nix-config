@@ -37,8 +37,9 @@ than in a tuicr tab of its own; =t= finds the request's tuicr tab before
 opening another.
 
 The merge request's description comes first, drawn as its Markdown reads:
-headings, lists and checkboxes, quotes, tables, code, and links that open in
-the browser when clicked. HTML comments, which templates leave, are dropped.
+headings, lists and checkboxes, quotes, tables, code, and links, which =gx=
+opens from their line: the diff's rows can't hold anything clickable, as one
+leaves the whole list blank. HTML comments, which templates leave, are dropped.
 
 The diff is every file in one list, each line's threads under it and my
 drafts under those, and at the end the threads that sit on no line: the
@@ -83,6 +84,7 @@ the diff where it will land, and =D= on it drops it.
 | =]f= =[f=   | next and previous file                                        |
 | =]c= =[c=   | next and previous change                                      |
 | =]t= =[t=   | next and previous thread or draft                             |
+| =gx=        | open the link on the description's line                       |
 | =m=         | mark the file read, folding it away, or unfold it again       |
 | =w=         | wrap long lines, or let them run on                          |
 | =<= =>=     | move run-on lines sideways                                    |

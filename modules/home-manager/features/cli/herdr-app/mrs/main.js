@@ -285,7 +285,7 @@ const GROUPS = [
   { id: "others", label: "Others", test: (m) => !m.mine && !m.review && !m.reviewed },
 ];
 
-const HINTS = "n e move · h i sideways · N E request · f files · b sidebar · ]f [f file · ]c [c change · ]t [t thread · m read · w wrap · v select · c comment · C general · r reply · x resolve · D drop draft · a approve · S submit · o browser · t tuicr · R refresh";
+const HINTS = "n e move · h i sideways · N E request · f files · b sidebar · ]f [f file · ]c [c change · ]t [t thread · gx link · m read · w wrap · v select · c comment · C general · r reply · x resolve · D drop draft · a approve · S submit · o browser · t tuicr · R refresh";
 const LIST_HINTS = "n e move · enter or i open · f requests or files · m read · esc back · b hides the sidebar";
 
 export default class Mrs extends View {
@@ -1031,6 +1031,8 @@ export default class Mrs extends View {
       else if (k === "c") this.seek(dir, (r, i) => this.isChange(r, i));
       else if (k === "t") this.seek(dir, (r) => (r.kind === "note" || r.kind === "draft") && r.head);
       else handled = false;
+    } else if (prefix === "g" && k === "x") {
+      this.openLink();
     } else if (prefix === "g" && k === "g") {
       if (this.side === "list") this.pick = 0; else this.go(0);
     } else if (k === "]" || k === "[" || k === "g") {
@@ -1235,7 +1237,7 @@ export default class Mrs extends View {
       return base.px(12).when(r.block === "code" && !selected, (el) => el.bg(t.raised))
         .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap()
           .when(Boolean(r.pre), (el) => el.child(div().flex_none().whitespace_nowrap().text_color(t.dim).child(r.pre)))
-          .children(r.runs.map((x, k) => this.mdRun(x, t, `md-${i}-${k}`)))
+          .children(r.runs.map((x) => this.mdRun(x, t)))
           .when(!r.runs.length, (el) => el.child(" ")));
     }
     if (r.kind === "gap") return base;
@@ -1261,7 +1263,7 @@ export default class Mrs extends View {
       .child(this.code(r, t));
   }
 
-  mdRun(x, t, key) {
+  mdRun(x, t) {
     const url = x.url && this.linkUrl(x.url);
     const color = url ? t.accent : x.code ? t.ansi3 : x.heading && x.heading <= 2 ? t.accent : x.dim || x.quote ? t.dim : t.foreground;
     return div().flex_none().whitespace_nowrap().text_color(color)
@@ -1269,9 +1271,15 @@ export default class Mrs extends View {
       .when(Boolean(x.italic || x.quote), (el) => el.italic())
       .when(Boolean(x.strike), (el) => el.line_through())
       .when(Boolean(x.code) && !x.url, (el) => el.bg(t.raised))
-      .when(Boolean(url), (el) => el.id(key).underline().cursor_pointer()
-        .on_click((_e, cx) => { exec("open", [url]).catch(() => {}); cx.stop_propagation(); }))
+      .when(Boolean(url), (el) => el.underline())
       .child(x.text);
+  }
+
+  /** Rows in the diff list can't hold clickable elements: links open with gx. */
+  openLink() {
+    const url = (this.row()?.runs ?? []).map((x) => x.url && this.linkUrl(x.url)).find(Boolean);
+    if (url) exec("open", [url]).catch(() => {});
+    else this.say("No link on this line.");
   }
 
   /** GitLab's /uploads/ links are under the project; other paths under the host. */
@@ -1343,7 +1351,7 @@ export default class Mrs extends View {
           .child(Textarea.new(this.editor).w_full().text_size(12).text_color(t.foreground)))))
       .child(h_flex().flex_none().h(26).px(12).gap(10).items_center().border_t(1).border_color(t.border).text_size(11)
         .child(div().flex_1().min_w(0).truncate().text_color(flash?.error ? t.blocked : flash ? t.foreground : t.dim)
-          .child(flash?.text ?? (this.visual != null ? "Selecting: c comments on the selection, v or esc stops" : this.prefix ? `${this.prefix}…  f file · c change · t thread` : this.side === "list" ? LIST_HINTS : HINTS))));
+          .child(flash?.text ?? (this.visual != null ? "Selecting: c comments on the selection, v or esc stops" : this.prefix === "g" ? "g…  g top · x opens the line's link" : this.prefix ? `${this.prefix}…  f file · c change · t thread` : this.side === "list" ? LIST_HINTS : HINTS))));
   }
 
   render(cx) {
