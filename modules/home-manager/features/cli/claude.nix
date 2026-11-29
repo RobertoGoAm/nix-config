@@ -272,6 +272,25 @@ let
     "$hc" label "$HC_TERMINAL_ID" "claude.session=$session" "claude.cwd=''${cwd:-$PWD}" >/dev/null 2>&1 || true
   '';
 
+  # The comment-policy hook finds comments in JavaScript and TypeScript with the
+  # TypeScript scanner, so a =//= in a string, a template literal or a regular
+  # expression (=/…\//u=) is never read as one. It is built with its own
+  # =node_modules/typescript= from nixpkgs, pinned by the flake's lock, never a
+  # project's; =typescript_5=, as =typescript= is now the Go rewrite, which has no
+  # JavaScript API. Node resolves the import from the hook's real path in the
+  # store, so the link in =~/.claude/hooks= finds it. The build runs
+  # =enforce-comment-policy.test.mjs= against it, and fails when a regex, a URL,
+  # a template literal or a division is flagged, when a real added line or block
+  # comment is not, when JSDoc or an eslint directive is, or when a comment
+  # already in the replaced text is counted.
+
+  commentPolicy = pkgs.runCommand "enforce-comment-policy" { } ''
+    mkdir -p $out/node_modules
+    cp ${./enforce-comment-policy.mjs} $out/enforce-comment-policy.mjs
+    ln -s ${pkgs.typescript_5}/lib/node_modules/typescript $out/node_modules/typescript
+    ${lib.getExe pkgs.nodejs} ${./enforce-comment-policy.test.mjs} $out/enforce-comment-policy.mjs
+  '';
+
   serena-shared = pkgs.writeShellApplication {
     name = "serena-shared";
     runtimeInputs = [
@@ -1544,7 +1563,7 @@ in
 
   home.file.".claude/hooks/enforce-comment-policy.mjs" = {
     force = true;
-    source = ./enforce-comment-policy.mjs;
+    source = "${commentPolicy}/enforce-comment-policy.mjs";
   };
 
   # The reporting side of the same install
