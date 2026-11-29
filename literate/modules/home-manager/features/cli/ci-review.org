@@ -10,7 +10,10 @@ to a job's log. It is for following CI without opening the forge in a
 browser: what is running, what failed and why, and running it again.
 
 The list holds the forty most recent, in three groups: running, failed and
-done. Each shows its status, its number, the commit's title, the merge or
+done, keeping only the latest run of each merge or pull request, or else of
+each branch (and of each workflow there, on GitHub): an older run, failed or
+not, says nothing once a newer one exists, so Failed lists only what may need
+me. =a= shows every run again, and the choice is kept. Each shows its status, its number, the commit's title, the merge or
 pull request it ran for (or its branch), who started it, how long it took
 and when it last moved. =f= narrows it to mine, the default branch, or the
 requests, and the choice is kept.
@@ -45,6 +48,7 @@ pipeline here, found by its URL or its head commit.
 | =h=        | back: from the log to the jobs, from the jobs to the list  |
 | =N= =E=    | next and previous pipeline                                 |
 | =f=        | all, mine, the default branch, or requests                 |
+| =a=        | the latest run of each, or every run                       |
 | =ctrl-d/u= | half a page of log                                         |
 | =gg= =G=   | top and bottom                                             |
 | =]e= =[e=  | next and previous error in the log                         |

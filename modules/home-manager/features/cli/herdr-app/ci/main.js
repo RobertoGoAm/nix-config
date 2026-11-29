@@ -125,9 +125,9 @@ const GROUPS = [
   { id: "done", label: "Done", test: (p) => !active(p.status) && p.status !== "failed" },
 ];
 
-const PIPE_HINTS = "n e move · i open log · h list · N E pipeline · f filter · r retry job · R retry failed · x cancel · p play · o browser · y copy url · ctrl-r refresh";
+const PIPE_HINTS = "n e move · i open log · h list · N E pipeline · f filter · a all runs · r retry job · R retry failed · x cancel · p play · o browser · y copy url · ctrl-r refresh";
 const LOG_HINTS = "n e move · ctrl-d/u page · gg G · ]e [e error · / search · ]s [s match · < > sideways · h back · r retry · o browser";
-const LIST_HINTS = "n e move · i open · f filter · esc back";
+const LIST_HINTS = "n e move · i open · f filter · a latest or all runs · esc back";
 
 export default class Ci extends View {
   init(_props, cx) {
@@ -165,6 +165,7 @@ export default class Ci extends View {
     this.logToken = 0;
     if (checking()) return;
     this.filter = Math.max(0, FILTERS.findIndex((f) => f.id === this.stored(`filter:${this.scope}`, "all")));
+    this.history = this.stored(`history:${this.scope}`, false);
     this.pid = this.stored(`sel:${this.scope}`, null);
     this.known = this.stored(`known:${this.scope}`, null);
     try { this.handled = Number(localStorage.getItem(`handled:${this.scope}`)) || 0; } catch { this.handled = 0; }
@@ -225,11 +226,29 @@ export default class Ci extends View {
     cx.notify();
   }
 
+  /**
+   * The pipelines shown: only the latest run of each request or branch (and of
+   * each workflow there, on GitHub), as an older run, failed or not, says
+   * nothing any more once a newer one exists; every run with `a`.
+   */
+  shown() {
+    const all = this.list?.pipelines ?? [];
+    if (this.history) return all;
+    const seen = new Set();
+    return all.filter((p) => {
+      const key = `${p.mr != null ? `mr:${p.mr}` : `ref:${p.branch ?? p.ref}`}|${p.workflow ?? ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
   visible() {
     const list = this.list;
     if (!list) return [];
     const f = FILTERS[this.filter];
-    return GROUPS.flatMap((g) => list.pipelines.filter((p) => g.test(p) && f.test(p, list)));
+    const runs = this.shown();
+    return GROUPS.flatMap((g) => runs.filter((p) => g.test(p) && f.test(p, list)));
   }
 
   /** Announces a pipeline of mine that finishes, or a failed one on the default branch; the first list only learns. */
@@ -538,7 +557,12 @@ export default class Ci extends View {
       if (this.side === "list") this.pick = 0; else if (this.mode === "log") this.go(0); else this.jpick = 0;
     } else if (k === "]" || k === "[" || k === "g") this.prefix = k;
     else if (k === "ctrl-r") { this.loadList(cx); this.loadDetail(cx, true); if (this.mode === "log") this.loadLog(cx, true); this.say("Refreshing…"); }
-    else if (k === "f") {
+    else if (k === "a") {
+      this.history = !this.history;
+      this.store(`history:${this.scope}`, this.history);
+      this.pick = Math.max(0, this.visible().findIndex((p) => p.id === this.pid));
+      this.say(this.history ? "Showing every run." : "Showing the latest run of each request and branch.");
+    } else if (k === "f") {
       this.filter = (this.filter + 1) % FILTERS.length;
       this.store(`filter:${this.scope}`, FILTERS[this.filter].id);
       this.pick = Math.max(0, this.visible().findIndex((p) => p.id === this.pid));
@@ -613,7 +637,7 @@ export default class Ci extends View {
     let i = 0;
     const f = FILTERS[this.filter];
     const blocks = list ? GROUPS.map((g) => {
-      const items = list.pipelines.filter((p) => g.test(p) && f.test(p, list));
+      const items = this.shown().filter((p) => g.test(p) && f.test(p, list));
       if (!items.length) return null;
       return v_flex().gap(2).flex_none()
         .child(div().px(10).pt(10).pb(4).text_size(11).text_color(t.muted).child(`${g.label} · ${items.length}`))
@@ -623,7 +647,7 @@ export default class Ci extends View {
     return v_flex().w(340).flex_none().h_full().min_h(0).border_r(1).border_color(t.border)
       .child(h_flex().h(36).flex_none().px(10).gap(6).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(12).font_semibold().child(list?.forge === "github" ? "Workflow runs" : "Pipelines"))
-        .child(div().text_size(11).text_color(t.dim).child(`· ${f.label}`))
+        .child(div().text_size(11).text_color(t.dim).child(`· ${f.label}${this.history ? " · all runs" : ""}`))
         .child(div().flex_1())
         .when(this.listAt > 0, (el) => el.child(div().text_size(11).text_color(t.dim).child(age(new Date(this.listAt).toISOString())))))
       .child(div().flex_1().min_h(0).relative()
