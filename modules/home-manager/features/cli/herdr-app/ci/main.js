@@ -268,6 +268,7 @@ export default class Ci extends View {
     this.fetching = true;
     if (!quiet) this.listAt = this.listAt || 0;
     cx.spawn(async (cx) => {
+      let retry = false;
       try {
         const list = await helper(["list", this.folder]);
         this.list = list;
@@ -285,9 +286,16 @@ export default class Ci extends View {
         }
         this.pick = Math.max(0, this.visible().findIndex((p) => p.id === this.pid));
       } catch (e) {
-        this.listError = String(e.message ?? e);
+        const repo = (shared("space.repos") ?? {})[this.space]?.path;
+        if (/no origin|no folder/.test(String(e.message)) && repo && repo !== this.folder) {
+          this.folder = repo;
+          retry = true;
+        } else {
+          this.listError = String(e.message ?? e);
+        }
       } finally {
         this.fetching = false;
+        if (retry) this.loadList(cx);
         cx.notify();
       }
     });

@@ -16,7 +16,9 @@ const JIRA = "new-menu-plus.jira";
 // the checkout at the same path here.
 function companionFolder(space) {
   if (!space) return null;
-  if (!space.machine) return (shared("space.repos") ?? {})[space.id]?.path ?? (space.folder || null);
+  const repo = (shared("space.repos") ?? {})[space.id]?.path;
+  if (repo) return repo;
+  if (!space.machine) return space.folder || null;
   const local = space.id.slice(space.machine.length + 1);
   const t = terminals().find(x => x.address.startsWith(`${space.machine}/`) && x.labels?.["herdr.space"] === local && x.cwd);
   return space.folder || t?.cwd || null;
