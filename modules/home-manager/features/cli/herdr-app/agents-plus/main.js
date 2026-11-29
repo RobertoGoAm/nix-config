@@ -501,6 +501,7 @@ export default class Agents extends View {
   matches(a, filter, now) {
     if (filter === "all") return true;
     if (this.hidden(a)) return false;
+    if (a.paused) return filter === "active" && now < activeUntil(this.since(a));
     if (filter === "attention") return a.status === "blocked" || a.status === "done";
     if (filter === "review") {
       const r = this.reviewOf.get(a.address);
@@ -629,7 +630,7 @@ export default class Agents extends View {
   }
 
   since(a) {
-    return this.changed[a.address]?.at ?? 0;
+    return a.paused ? a.paused.at : this.changed[a.address]?.at ?? 0;
   }
 
   rank(a) {
@@ -710,6 +711,7 @@ export default class Agents extends View {
     if (a.status === "working") return svg("mods/workspace-chrome/spinner.svg").size(12).mx(1).flex_none().text_color(t.working).spin(900);
     if (a.status === "blocked" && compact) return div().size(14).flex_none().rounded(4).bg(t.blocked + "26").text_size(10.5).font_bold().text_color(t.blocked).flex().items_center().justify_center().child("!");
     if (a.status === "blocked") return div().flex_none().px(6).h(18).rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).flex().items_center().child("Needs you");
+    if (a.status === "paused") return div().flex_none().text_size(10).text_color(t.dim).child("⏸");
     // Idle: a ring; done: a dot.
     if (a.status === "idle") return div().size(7).mx(3).flex_none().rounded(4).border(1.5).border_color(t.idle ?? t.dim);
     return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
@@ -765,7 +767,29 @@ export default class Agents extends View {
     if (JSON.stringify(next) !== JSON.stringify(seen)) setShared("agents.claude", next);
   }
 
-  sessionOf(a) { return (shared("agents.claude") ?? {})[a.address] ?? null; }
+  sessionOf(a) { return a.paused ? null : (shared("agents.claude") ?? {})[a.address] ?? null; }
+
+  /**
+   * Paused sessions as rows of the list, like any agent: in their space's
+   * group, idle since they paused, so Active keeps them as long as an idle
+   * agent and All always. A click resumes one.
+   */
+  pausedAgents() {
+    return (shared("agents.paused") ?? []).map((x, i) => ({
+      address: `paused:${x.session}`,
+      paused: x,
+      status: "paused",
+      space: x.space,
+      space_name: x.space_name,
+      tab: null,
+      tab_name: x.title,
+      title: x.title,
+      program: x.program,
+      focused: false,
+      pinned: false,
+      seq: -1 - i,
+    }));
+  }
 
   /** Ends a Claude session to free its memory, keeping it under Paused to resume. */
   pause(a) {
@@ -817,8 +841,10 @@ export default class Agents extends View {
     const now = Date.now();
     this.track(list, now);
     list = list.map((a) => this.read(a));
+    const live = list;
+    list = [...list, ...(checking() ? [] : this.pausedAgents())];
     this.reviewOf = this.reviews();
-    const waiting = list.filter((a) => a.status === "blocked").length;
+    const waiting = live.filter((a) => a.status === "blocked").length;
     const badge = waiting ? String(waiting) : null;
     if (badge !== this.badge && !checking()) { this.badge = badge; setBadge(badge); }
     const found = collapsed ? list.filter((a) => !this.hidden(a)) : list.filter((a) => this.searched(a));
@@ -847,7 +873,7 @@ export default class Agents extends View {
     const pinned = list.filter((a) => a.pinned);
     const rest = list.filter((a) => !a.pinned);
     list = [...pinned, ...rest];
-    setAgentOrder(list.map((a) => a.address));
+    setAgentOrder(list.filter((a) => !a.paused).map((a) => a.address));
 
     const withKids = (a, i) => {
       const subs = collapsed ? [] : this.tree(all, a.address);
@@ -915,12 +941,12 @@ export default class Agents extends View {
           .items_center()
           .gap(4)
           .hover((s) => s.bg(t.hover))
-          .on_click(() => run("pane.focus", { pane: a.pane }))
+          .on_click(() => (a.paused ? this.resume(a.paused) : run("pane.focus", { pane: a.pane })))
           .child(div().flex_1().min_w(0).whitespace_nowrap().text_right().text_color(t.muted).child(String(i + 1)))
           .child(h_flex().w(14).flex_none().items_center().justify_center().child(this.status(t, a, true)));
       }
       const when = this.since(a);
-      const idle = a.status === "idle" && !a.focused;
+      const idle = (a.status === "idle" || a.status === "paused") && !a.focused;
       const isPinned = a.pinned;
       const pin = div()
         .id(`pin-${a.address}`)
@@ -955,6 +981,22 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(div().text_size(11).child("⏸"));
+      const forget = a.paused && div()
+        .id(`forget-${a.address}`)
+        .flex_none()
+        .p(2)
+        .rounded(4)
+        .text_color(t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Forget this paused session (its transcript stays)")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.forgetPaused(a.paused);
+          this.hovered = null;
+          cx.notify();
+        })
+        .child(svg("mods/workspace-chrome/x.svg").size(12));
       const isHidden = this.hidden(a);
       const hide = div()
         .id(`hide-${a.address}`)
@@ -995,7 +1037,8 @@ export default class Agents extends View {
           else if (this.hovered === a.address) this.hovered = null;
           cx.notify();
         })
-        .on_click(() => run("pane.focus", { pane: a.pane }))
+        .when(Boolean(a.paused), (el) => el.tooltip(`Paused: click to resume${a.paused?.cwd ? ` in ${a.paused.cwd.replace(home(), "~")}` : ""}`))
+        .on_click(() => (a.paused ? this.resume(a.paused) : run("pane.focus", { pane: a.pane })))
         .when(Boolean(shared("leader.jump")?.[a.address]), el => el.child(div().flex_none().px(4).h(18).rounded(4).bg(t.accent).text_size(11).font_bold().text_color(t.accent_foreground).flex().items_center().child(shared("leader.jump")[a.address])))
         .when(Boolean(pic), el => el.child(div().id(`agent-fold-${a.address}`)
           .when(subs.length > 0, el => el.on_click((_e, cx) => {
@@ -1009,7 +1052,7 @@ export default class Agents extends View {
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(Boolean(this.prPill(t, a)), el => el.child(this.prPill(t, a)))
-        .when(this.hovered === a.address, el => el.when(Boolean(pauseBtn), el => el.child(pauseBtn)).child(hide).child(pin))
+        .when(this.hovered === a.address, el => a.paused ? el.child(forget) : el.when(Boolean(pauseBtn), el => el.child(pauseBtn)).child(hide).child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
     };
@@ -1052,65 +1095,9 @@ export default class Agents extends View {
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
     };
     const shut = sectionFolded();
-    const pausedAll = filter === "all" && !collapsed ? (shared("agents.paused") ?? []) : [];
-    const paused = this.query ? pausedAll.filter((x) => `${x.title} ${x.space_name}`.toLowerCase().includes(this.query)) : pausedAll;
-    const pausedRow = (x) => h_flex()
-      .id(`paused-${x.session}`)
-      .px(8)
-      .h(30)
-      .flex_none()
-      .rounded(8)
-      .items_center()
-      .gap(9)
-      .cursor_pointer()
-      .hover((s) => s.bg(t.hover))
-      .tooltip(`Resume in ${x.space_name || "a new space"}${x.cwd ? ` · ${x.cwd.replace(home(), "~")}` : ""}`)
-      .on_hover((on, cx) => {
-        if (on) this.hovered = `paused-${x.session}`;
-        else if (this.hovered === `paused-${x.session}`) this.hovered = null;
-        cx.notify();
-      })
-      .on_click(() => this.resume(x))
-      .when(Boolean(icon(x.program, 16, t.dim)), (el) => el.child(icon(x.program, 16, t.dim)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(`${x.space_name ? `${x.space_name} \u00b7 ` : ""}${x.title || "Claude"}`))
-      .when(Boolean(x.machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(x.machine)))
-      .when(this.hovered === `paused-${x.session}`, (el) => el.child(div()
-        .id(`forget-${x.session}`)
-        .flex_none()
-        .p(2)
-        .rounded(4)
-        .text_color(t.dim)
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .tooltip("Remove from Paused (the transcript stays)")
-        .on_click((_e, cx) => { cx.stop_propagation(); this.forgetPaused(x); this.hovered = null; cx.notify(); })
-        .child(svg("mods/workspace-chrome/x.svg").size(12))))
-      .when(this.hovered !== `paused-${x.session}`, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - x.at))))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child("⏸"));
-    const pausedOpen = !this.folded.has("paused");
-    const pausedRows = paused.length ? [
-      h_flex()
-        .id("paused")
-        .px(8)
-        .pt(8)
-        .h(30)
-        .flex_none()
-        .gap(6)
-        .items_center()
-        .text_size(11)
-        .font_medium()
-        .cursor_pointer()
-        .hover((s) => s.text_color(t.foreground))
-        .on_click((_e, cx) => { pausedOpen ? this.folded.add("paused") : this.folded.delete("paused"); cx.notify(); })
-        .child(div().text_color(t.dim).child("Paused"))
-        .child(div().text_color(t.dim).child(String(paused.length)))
-        .child(div().flex_1())
-        .when(!pausedOpen, (el) => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim))),
-      ...(pausedOpen ? paused.map(pausedRow) : []),
-    ] : [];
     const rows = shut ? [] : collapsed
       ? list.flatMap(withKids)
-      : [...groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]), ...pausedRows];
+      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
     return v_flex()
       .size_full()
