@@ -19,6 +19,7 @@ distributor:
           endpoint: 127.0.0.1:4417
 
 live_store:
+  shutdown_marker_dir: /var/lib/tempo/live-store/shutdown-marker
   wal:
     path: /var/lib/tempo/live-store/traces
 
