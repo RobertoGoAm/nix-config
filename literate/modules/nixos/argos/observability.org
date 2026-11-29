@@ -52,10 +52,25 @@ batch, attributes and redaction for personal data, transform to keep
 identifiers off metric labels. The module validates the file when the
 system is built.
 
+It is the project's own release binary, not nixpkgs' build: nixpkgs' 0.155.0
+fails to compile with its Go 1.27 (=cockroachdb/swiss=), so the cache has
+none and building it took more memory than argos has. The tarball is pinned
+by the hash the release's checksums file gives.
+
 #+begin_src nix
   services.opentelemetry-collector = {
     enable = true;
-    package = pkgs.opentelemetry-collector-contrib;
+    package = pkgs.stdenvNoCC.mkDerivation rec {
+      pname = "otelcol-contrib";
+      version = "0.155.0";
+      src = pkgs.fetchurl {
+        url = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${version}/otelcol-contrib_${version}_linux_amd64.tar.gz";
+        hash = "sha256-Ipz93rBiHSoBG/0ciJQzVHnkY0m5Ogz7zL5lNEOj7JU=";
+      };
+      sourceRoot = ".";
+      installPhase = "install -Dm755 otelcol-contrib $out/bin/otelcol-contrib";
+      meta.mainProgram = "otelcol-contrib";
+    };
     configFile = ./stack/otelcol.yaml;
   };
 #+end_src
