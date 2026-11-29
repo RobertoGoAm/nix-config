@@ -767,6 +767,14 @@ export default class Agents extends View {
     if (JSON.stringify(next) !== JSON.stringify(seen)) setShared("agents.claude", next);
   }
 
+  /** The tabs most recently in front, newest first, for Cmd+P to open on the one before. */
+  trackTab() {
+    const id = focused()?.tab;
+    if (!id || id === this.lastTab) return;
+    this.lastTab = id;
+    setShared("tabs.recent", [id, ...(shared("tabs.recent") ?? []).filter((x) => x !== id)].slice(0, 30));
+  }
+
   sessionOf(a) { return a.paused ? null : (shared("agents.claude") ?? {})[a.address] ?? null; }
 
   /**
@@ -836,6 +844,7 @@ export default class Agents extends View {
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
     if (!checking()) this.trackClaude(list, all);
+    if (!checking()) this.trackTab();
     this.migratePins(all);
     const shown = focused()?.agent;
     const now = Date.now();

@@ -103,7 +103,10 @@ export default class Picker extends View {
           const mine = all.filter((a) => a.tab === ctx.id);
           return { w, ctx, mine, title: tabTitle(ctx, mine, allPanes.filter((p) => p.tab === ctx.id)), team: teamOf(mine.map((a) => a.address)) };
         })
-        .map((c) => ({ ...c, score: f ? score(c, w) : 0 }))
+        .map((c) => {
+          const s = f ? score(c, w) : 0;
+          return { ...c, score: s > 0 && w.active ? s + 1 : s };
+        })
         .filter((c) => !f || c.score > 0)
         .sort((a, b) => b.score - a.score);
       return { w, ctxs, best: Math.max(0, ...ctxs.map((c) => c.score)) };
@@ -114,7 +117,14 @@ export default class Picker extends View {
       if (own.some((x) => new RegExp(`(^|[\\s#!/·-])${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(x))) return 3;
       if (own.some((x) => x.includes(f)) || w.name.toLowerCase().includes(f)) return 2;
       const rest = c.mine.map((a) => `${a.program?.name ?? ""} ${a.title ?? ""} ${prOf(a.address)}`).join(" ").toLowerCase();
-      return rest.includes(f) ? 1 : 0;
+      if (rest.includes(f)) return 1;
+      // Last, the letters in order anywhere in the tab's title, its name and its
+      // space's: "mrss" finds "MRs · singularity".
+      const q = f.replace(/\s+/g, "");
+      const hay = `${c.title} ${c.ctx.name} ${w.name}`.toLowerCase().replace(/[\s·]+/g, "");
+      let i = 0;
+      for (const ch of hay) if (ch === q[i]) i++;
+      return q && i === q.length ? 0.5 : 0;
     }
     if (f) {
       const out = [];
@@ -170,8 +180,21 @@ export default class Picker extends View {
     const t = theme();
     const rows = this.rows();
     const pickable = rows.filter((r) => r.kind !== "head");
-    // Opens on where you are.
-    if (this.at === null) this.at = Math.max(0, pickable.findIndex((r) => r.kind === "ctx" && r.w.active && r.ctx.active));
+    // Opens on the tab before this one (the sidebar keeps the order in
+    // shared "tabs.recent"), so Enter goes back and forth like an alternate
+    // buffer; on where you are when there was none.
+    if (this.at === null) {
+      const here = pickable.findIndex((r) => r.kind === "ctx" && r.w.active && r.ctx.active);
+      const known = new Set(spaces().flatMap((s) => s.tabs.map((x) => x.id)));
+      const prior = (shared("tabs.recent") ?? []).find((id) => id !== pickable[here]?.ctx?.id && known.has(id));
+      const at = prior ? pickable.findIndex((r) => r.kind === "ctx" && r.ctx.id === prior) : -1;
+      if (at < 0 && prior && !this.showEarlier && !this.triedEarlier) {
+        this.triedEarlier = true;
+        this.showEarlier = true;
+        return this.render();
+      }
+      this.at = Math.max(0, at >= 0 ? at : here);
+    }
     this.at = Math.min(this.at, pickable.length - 1);
     const sel = pickable[this.at];
     // One continuous strip: each row (and the group title before it) at a fixed

@@ -222,7 +222,12 @@ falling back to the tab's name, and matches what is typed against those titles
 and the agents' pull request numbers too. Matches are ranked: a tab whose own
 title starts with what was typed (=135= finds =#135 Fix login=), then one
 with it at a word, then anywhere in the title, then a tab that only matches
-through its agent's details, such as the agent that opened that request. A tab someone named keeps its name; one named after its own program,
+through its agent's details, such as the agent that opened that request, and
+last a tab whose title, name and space hold the typed letters in order
+(=mrss= finds =MRs · singularity=). The current space's tabs rank one step
+higher. It opens on the tab before the current one, which the Agents sidebar
+keeps in the shared key =tabs.recent=, so =cmd-p= then Enter goes back and
+forth between two tabs like vim's alternate buffer. A tab someone named keeps its name; one named after its own program,
 which is what Herdr's agent menu does when it starts one, counts as unnamed. A
 tab with no agent, which Herdr calls by its number, is labelled from its
 terminal instead: the title the program set, else the program and its folder
