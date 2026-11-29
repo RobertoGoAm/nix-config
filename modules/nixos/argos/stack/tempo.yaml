@@ -1,6 +1,8 @@
-# Tempo: traces from the Collector, kept 14 days, and RED metrics with
-# exemplars made from them (span metrics and the service graph), written to
-# Prometheus.
+# Tempo 3, as one process: traces from the Collector, kept 14 days (the
+# default block retention), and RED metrics with exemplars made from them
+# (span metrics and the service graph), written to Prometheus. No Kafka: in
+# a single binary the distributor hands spans to the live store and the
+# metrics generator in-process.
 stream_over_http_enabled: true
 
 server:
@@ -16,12 +18,12 @@ distributor:
         grpc:
           endpoint: 127.0.0.1:4417
 
-ingester:
-  max_block_duration: 5m
+live_store:
+  wal:
+    path: /var/lib/tempo/live-store/traces
 
-compactor:
-  compaction:
-    block_retention: 336h
+backend_scheduler:
+  local_work_path: /var/lib/tempo/scheduler
 
 metrics_generator:
   registry:
@@ -32,8 +34,6 @@ metrics_generator:
     remote_write:
       - url: http://127.0.0.1:9090/api/v1/write
         send_exemplars: true
-  traces_storage:
-    path: /var/lib/tempo/generator/traces
 
 storage:
   trace:
@@ -48,7 +48,7 @@ storage:
 overrides:
   defaults:
     metrics_generator:
-      processors: [service-graphs, span-metrics, local-blocks]
+      processors: [service-graphs, span-metrics]
       max_active_series: 20000
 
 usage_report:
