@@ -118,6 +118,24 @@ in
     Install.WantedBy = [ "graphical-session.target" ];
   };
 
+  # Steam starts with gaming, not at login. Started hidden at login (Bazzite's
+  # autostart, =bazzite-steam -silent=), it sat for hours and then took a
+  # connected controller without acting on it, or opened no window at all, until
+  # it was restarted. Gaming's =steam steam://open/bigpicture= starts it when it
+  # isn't running, straight into Big Picture, within atlas-mode's minute for
+  # Big Picture to show. An autostart entry of the same name marked =Hidden=
+  # turns Bazzite's off; =force= replaces the copy Bazzite put there.
+
+  xdg.configFile."autostart/steam.desktop" = {
+    force = true;
+    text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=Steam
+      Hidden=true
+    '';
+  };
+
   # The runners' keys
 
   # singularity's runners read their GitHub App key and the repository's
