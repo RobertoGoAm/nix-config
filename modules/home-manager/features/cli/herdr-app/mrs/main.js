@@ -724,7 +724,7 @@ export default class Mrs extends View {
   // Shows a file in the diff: its header, with the cursor on it.
   showFile(fi) {
     const i = this.rows.findIndex((y) => y.kind === "file" && y.file === fi);
-    if (i >= 0) { this.go(i); this.scroll.scroll_to_item(i, "top"); }
+    if (i >= 0) { this.go(i); this.setTop(i); }
   }
 
   showBar(view) {
@@ -793,7 +793,7 @@ export default class Mrs extends View {
       if (change >= this.rows.length || this.rows[change].file !== this.rows[next].file) change = next;
       this.cur = change;
       const shown = Math.floor((this.height || 600) / rowHeight(settings().font_size));
-      if (change - next < shown - 3) this.scroll.scroll_to_item(next, "top");
+      if (change - next < shown - 3) this.setTop(next);
       else this.scroll.scroll_to_item(change, "center");
     }
     this.saveAnchor();
@@ -849,15 +849,25 @@ export default class Mrs extends View {
     const margin = Math.min(3, Math.floor((v.count - 1) / 2));
     if (i >= v.first + margin && i <= v.last - margin) return;
     if (how === "jump" && (i < v.first || i > v.last)) { this.scroll.scroll_to_item(i, "center"); return; }
-    const top = i < v.first + margin ? i - margin : i - v.count + 1 + margin;
-    this.scroll.scroll_to_item(Math.max(0, top), "top");
+    this.setTop(i < v.first + margin ? i - margin : i - v.count + 1 + margin, v);
+  }
+
+  /**
+   * Makes row top the first on screen. scroll_to_item brings a row to its
+   * nearest edge and leaves a visible one alone, so going down it asks for
+   * the row that will be last.
+   */
+  setTop(top, v = this.view()) {
+    top = Math.max(0, Math.min(top, this.rows.length - 1));
+    if (!v || top < v.first) this.scroll.scroll_to_item(top, "top");
+    else if (top > v.first) this.scroll.scroll_to_item(Math.min(this.rows.length - 1, top + v.count - 1), "top");
   }
 
   /** Ctrl-d and Ctrl-u: the view and the cursor move together. */
   pageBy(dir) {
     const v = this.view();
     const n = this.page();
-    if (v) this.scroll.scroll_to_item(Math.max(0, Math.min(this.rows.length - v.count, v.first + dir * n)), "top");
+    if (v) this.setTop(Math.min(this.rows.length - v.count, v.first + dir * n), v);
     this.cur = Math.max(0, Math.min(this.rows.length - 1, this.cur + dir * n));
     if (!v) this.reveal(this.cur);
     this.saveAnchor();
