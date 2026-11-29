@@ -240,14 +240,14 @@
 
         echo
         echo "🖥️  vulcan"
-        ssh -t vulcan 'cd ~/nix-config && git pull --ff-only -q &&
+        ssh -t vulcan 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
           sys=$(nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system) &&
           sudo nix-env -p /nix/var/nix/profiles/system --set "$sys" &&
           sudo "$sys/sw/bin/darwin-rebuild" activate' || return 1
 
         echo
         echo "🖥️  atlas"
-        ssh atlas 'cd ~/nix-config && git pull --ff-only -q &&
+        ssh atlas 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
           systemd-run --user --unit atlas-home --collect --wait --quiet bash -lc \
             ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; cd ~/nix-config && home-manager switch --flake .#robertogoam@atlas --impure";
           rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' || return 1
