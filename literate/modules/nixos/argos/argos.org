@@ -112,7 +112,8 @@ port answers there; on the tailnet it lets in SSH, Grafana and OTLP, and the
 policy narrows each to its senders. =argos.publicSsh= opens SSH publicly as
 well, for the install and until SSH over the tailnet works. Tailscale's own
 UDP port stays closed: it reaches the tailnet outwards, through NAT traversal
-or a relay.
+or a relay. It keeps its own resolvers rather than the tailnet's: those are
+on hosts argos may not reach, so with them it couldn't resolve anything.
 
 #+begin_src nix
     networking = {
@@ -140,6 +141,7 @@ or a relay.
         "--advertise-tags=tag:telemetry"
         "--hostname=argos"
       ];
+      extraSetFlags = [ "--accept-dns=false" ];
     };
 #+end_src
 

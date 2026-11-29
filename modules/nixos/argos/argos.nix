@@ -104,7 +104,8 @@ in
     # policy narrows each to its senders. =argos.publicSsh= opens SSH publicly as
     # well, for the install and until SSH over the tailnet works. Tailscale's own
     # UDP port stays closed: it reaches the tailnet outwards, through NAT traversal
-    # or a relay.
+    # or a relay. It keeps its own resolvers rather than the tailnet's: those are
+    # on hosts argos may not reach, so with them it couldn't resolve anything.
 
     networking = {
       hostName = "argos";
@@ -131,6 +132,7 @@ in
         "--advertise-tags=tag:telemetry"
         "--hostname=argos"
       ];
+      extraSetFlags = [ "--accept-dns=false" ];
     };
 
     # Who logs in
