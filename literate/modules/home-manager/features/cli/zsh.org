@@ -320,7 +320,7 @@
         echo "📦 Sending nix-config $rev and nix-secrets/argos to $host..."
         # Each tree is unpacked beside the old one and swapped in, so a
         # transfer that breaks off leaves the last good copy.
-        local send='set -e; d=/var/lib/argos/$1; sudo install -d -m 700 /var/lib/argos; sudo rm -rf "$d.new"; sudo install -d -m 700 "$d.new"; sudo tar -x -C "$d.new" --no-same-owner; sudo chmod -R go= "$d.new"; sudo rm -rf "$d.old"; [ ! -e "$d" ] || sudo mv "$d" "$d.old"; sudo mv "$d.new" "$d"; sudo rm -rf "$d.old"'
+        local send='set -e; d=/var/lib/argos/$1; sudo install -d -m 700 /var/lib/argos; sudo rm -rf "$d.new"; sudo install -d -m 700 "$d.new"; sudo tar -x -C "$d.new" --no-same-owner; sudo chmod -R go= "$d.new"; sudo rm -rf "$d.old"; ! sudo test -e "$d" || sudo mv "$d" "$d.old"; sudo mv "$d.new" "$d"; sudo rm -rf "$d.old"'
         git -C "$HOME/nix-config" archive HEAD | "''${ssh[@]}" "$host" sh -c "'$send'" _ nix-config &&
           tar -C "$HOME/.config/nix-secrets/argos" -c . | "''${ssh[@]}" "$host" sh -c "'$send'" _ private || return 1
         echo "⚙️  Building and switching on $host..."
