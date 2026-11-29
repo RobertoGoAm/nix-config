@@ -137,6 +137,20 @@ this module in =herdr-app/agents-plus=:
   It comes back by itself once it starts working or asks for something after
   being hidden; a turn that only finishes keeps it hidden. The marks live in
   the shared key =agents.hidden=, and ones older than a month are dropped.
+- Claude sessions pause rather than vanish. Each one names its session and
+  folder on its terminal at start (=claude.session= and =claude.cwd=, set by
+  a SessionStart hook in =claude.org=), and one that ends, by =/exit=, a
+  crash or a closed tab, stays under Paused at the end of All, until resumed
+  or removed. A click there reopens it with =claude --resume= in a new tab of
+  its space, in its folder, history and all; the × beside it only forgets the
+  entry, as the transcript stays in =~/.claude=. A hovered Claude row has a
+  pause button, and the ⏸ beside the sort button pauses every idle or done
+  one not in front, after a second click: each ends its process, freeing its
+  memory, and goes under Paused. A session counts as ended once a new one
+  takes its terminal, or it has been missing from the agents for 20 seconds,
+  so a slow start is not an ending; a machine that isn't connected keeps its
+  sessions as they were. The shared keys are =agents.claude= (the live ones,
+  by terminal) and =agents.paused=.
 - A PR pill on every agent with a pull or merge request: the one the tuicr
   review hook in =tuicr.org= labels the agent's terminal with when it opens
   one, else the one for the branch the agent's folder is on, looked up with

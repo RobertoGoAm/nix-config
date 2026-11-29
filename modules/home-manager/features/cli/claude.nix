@@ -254,6 +254,24 @@ let
     exec "$h" "$@"
   '';
 
+  # A session in a Herdr terminal names itself there: its id and its folder as the
+  # terminal's =claude.session= and =claude.cwd= labels, set at every start,
+  # resume included. The Agents sidebar (=herdr.org=) keeps a session that ends
+  # under Paused with them, and reopens it with =claude --resume= in the same
+  # space and folder. Outside Herdr (=HC_TERMINAL_ID= unset) it does nothing, and
+  # it never fails the session.
+
+  herdrSessionLabel = pkgs.writeShellScript "herdr-session-label" ''
+    [ -n "''${HC_TERMINAL_ID:-}" ] || exit 0
+    hc=$(command -v hc || echo "$HOME/.local/bin/hc")
+    [ -x "$hc" ] || exit 0
+    input=$(cat)
+    session=$(printf '%s' "$input" | ${pkgs.jq}/bin/jq -r '.session_id // empty')
+    cwd=$(printf '%s' "$input" | ${pkgs.jq}/bin/jq -r '.cwd // empty')
+    [ -n "$session" ] || exit 0
+    "$hc" label "$HC_TERMINAL_ID" "claude.session=$session" "claude.cwd=''${cwd:-$PWD}" >/dev/null 2>&1 || true
+  '';
+
   serena-shared = pkgs.writeShellApplication {
     name = "serena-shared";
     runtimeInputs = [
@@ -1469,6 +1487,11 @@ in
                 type = "command";
                 command = "${serenaHook} activate --client=claude-code";
                 description = "Serena: prompt project activation at session start";
+              }
+              {
+                type = "command";
+                command = "${herdrSessionLabel}";
+                description = "Herdr: label this terminal with the session, so it can be paused and resumed";
               }
             ];
           }

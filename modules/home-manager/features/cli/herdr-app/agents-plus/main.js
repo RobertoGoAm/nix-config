@@ -715,6 +715,90 @@ export default class Agents extends View {
     return div().size(7).mx(3).flex_none().rounded(4).bg(a.status === "done" ? color : t.dim + "00");
   }
 
+  /**
+   * Claude sessions in Herdr terminals, by terminal address: the session id and
+   * folder its SessionStart hook labels the terminal with (claude.org). One that
+   * ends goes under Paused: replaced at once by a new session in the same
+   * terminal, or gone from the agents for 20 seconds, so a slow start isn't an
+   * ending. A machine that isn't connected keeps its sessions as they were.
+   */
+  trackClaude(list, all) {
+    const now = Date.now();
+    const terms = new Map(all.map((x) => [x.address, x]));
+    const machines = new Set(all.map((x) => (x.address.includes("/") ? x.address.split("/")[0] : "")));
+    const tabs = new Map(spaces().flatMap((sp) => sp.tabs).map((tab) => [tab.id, tab]));
+    const live = {};
+    for (const a of list) {
+      const labels = terms.get(a.address)?.labels ?? {};
+      const session = labels["claude.session"];
+      if (!session || !/claude/i.test(`${a.program?.name ?? ""} ${a.program?.id ?? ""}`)) continue;
+      const tab = tabs.get(a.tab);
+      live[a.address] = {
+        session,
+        cwd: labels["claude.cwd"] ?? null,
+        space: a.space,
+        space_name: a.space_name ?? "",
+        title: tab && !/^\d+$/.test(tab.name) ? tab.name : a.title ?? "",
+        machine: a.address.includes("/") ? a.address.split("/")[0] : null,
+        program: a.program ? { icon: a.program.icon, tint: a.program.tint } : null,
+      };
+    }
+    const seen = shared("agents.claude") ?? {};
+    const next = { ...live };
+    let paused = shared("agents.paused") ?? [];
+    let changed = false;
+    this.missing ??= {};
+    for (const [addr, was] of Object.entries(seen)) {
+      if (live[addr]?.session === was.session) { delete this.missing[addr]; continue; }
+      const replaced = Boolean(live[addr]);
+      if (!replaced) {
+        if (!machines.has(was.machine ?? "")) { next[addr] = was; continue; }
+        this.missing[addr] ??= now;
+        if (now - this.missing[addr] < 20000) { next[addr] = was; continue; }
+      }
+      delete this.missing[addr];
+      if (!paused.some((x) => x.session === was.session)) { paused = [{ ...was, at: now }, ...paused]; changed = true; }
+    }
+    const running = new Set(Object.values(live).map((x) => x.session));
+    if (paused.some((x) => running.has(x.session))) { paused = paused.filter((x) => !running.has(x.session)); changed = true; }
+    if (changed) setShared("agents.paused", paused);
+    if (JSON.stringify(next) !== JSON.stringify(seen)) setShared("agents.claude", next);
+  }
+
+  sessionOf(a) { return (shared("agents.claude") ?? {})[a.address] ?? null; }
+
+  /** Ends a Claude session to free its memory, keeping it under Paused to resume. */
+  pause(a) {
+    const s = this.sessionOf(a);
+    if (!s) return;
+    const paused = (shared("agents.paused") ?? []).filter((x) => x.session !== s.session);
+    setShared("agents.paused", [{ ...s, at: Date.now() }, ...paused]);
+    const seen = { ...(shared("agents.claude") ?? {}) };
+    delete seen[a.address];
+    setShared("agents.claude", seen);
+    hc(["kill", a.address]).catch(() => {});
+  }
+
+  /** Every Claude session that is idle or done and not in front, asked twice. */
+  pauseIdle(list) {
+    const idle = list.filter((a) => (a.status === "idle" || a.status === "done") && !a.focused && this.sessionOf(a));
+    if (!idle.length) { this.pauseAsk = null; return; }
+    if (!this.pauseAsk || Date.now() - this.pauseAsk > 4000) { this.pauseAsk = Date.now(); return; }
+    this.pauseAsk = null;
+    for (const a of idle) this.pause(a);
+  }
+
+  resume(x) {
+    const argv = ["claude", "--resume", x.session];
+    if (spaces().some((sp) => sp.id === x.space)) run("tab.new", { space: x.space, name: x.title || undefined, folder: x.cwd ?? undefined, argv });
+    else run("space.new", { folder: x.cwd ?? undefined, argv, machine: x.machine ?? "" });
+    setShared("agents.paused", (shared("agents.paused") ?? []).filter((p) => p.session !== x.session));
+  }
+
+  forgetPaused(x) {
+    setShared("agents.paused", (shared("agents.paused") ?? []).filter((p) => p.session !== x.session));
+  }
+
   render(cx) {
     const t = theme();
     if (props()?.sortMenu) return this.sortMenu(t);
@@ -727,6 +811,7 @@ export default class Agents extends View {
     else if (!checking()) this.restoreChat();
     this.listed = new Map(list.map((a) => [a.address, a.status]));
     const all = terminals();
+    if (!checking()) this.trackClaude(list, all);
     this.migratePins(all);
     const shown = focused()?.agent;
     const now = Date.now();
@@ -854,6 +939,22 @@ export default class Agents extends View {
           cx.notify();
         })
         .child(svg(`mods/workspace-chrome/${isPinned ? "pin-off" : "pin"}.svg`).size(13));
+      const pauseBtn = this.sessionOf(a) && div()
+        .id(`pause-${a.address}`)
+        .flex_none()
+        .p(2)
+        .rounded(4)
+        .text_color(t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Pause: end the session, keep it under Paused to resume")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.pause(a);
+          this.hovered = null;
+          cx.notify();
+        })
+        .child(div().text_size(11).child("⏸"));
       const isHidden = this.hidden(a);
       const hide = div()
         .id(`hide-${a.address}`)
@@ -908,7 +1009,7 @@ export default class Agents extends View {
         .when(Boolean(machine), el => el.child(div().text_size(10).text_color(t.dim).child(machine)))
         .when(subs.length > 0, el => el.child(fold(a, subs)))
         .when(Boolean(this.prPill(t, a)), el => el.child(this.prPill(t, a)))
-        .when(this.hovered === a.address, el => el.child(hide).child(pin))
+        .when(this.hovered === a.address, el => el.when(Boolean(pauseBtn), el => el.child(pauseBtn)).child(hide).child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
         .child(this.status(t, a, byPriority && !isPinned));
     };
@@ -951,9 +1052,65 @@ export default class Agents extends View {
           .child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim)));
     };
     const shut = sectionFolded();
+    const pausedAll = filter === "all" && !collapsed ? (shared("agents.paused") ?? []) : [];
+    const paused = this.query ? pausedAll.filter((x) => `${x.title} ${x.space_name}`.toLowerCase().includes(this.query)) : pausedAll;
+    const pausedRow = (x) => h_flex()
+      .id(`paused-${x.session}`)
+      .px(8)
+      .h(30)
+      .flex_none()
+      .rounded(8)
+      .items_center()
+      .gap(9)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .tooltip(`Resume in ${x.space_name || "a new space"}${x.cwd ? ` · ${x.cwd.replace(home(), "~")}` : ""}`)
+      .on_hover((on, cx) => {
+        if (on) this.hovered = `paused-${x.session}`;
+        else if (this.hovered === `paused-${x.session}`) this.hovered = null;
+        cx.notify();
+      })
+      .on_click(() => this.resume(x))
+      .when(Boolean(icon(x.program, 16, t.dim)), (el) => el.child(icon(x.program, 16, t.dim)))
+      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(`${x.space_name ? `${x.space_name} \u00b7 ` : ""}${x.title || "Claude"}`))
+      .when(Boolean(x.machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(x.machine)))
+      .when(this.hovered === `paused-${x.session}`, (el) => el.child(div()
+        .id(`forget-${x.session}`)
+        .flex_none()
+        .p(2)
+        .rounded(4)
+        .text_color(t.dim)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .tooltip("Remove from Paused (the transcript stays)")
+        .on_click((_e, cx) => { cx.stop_propagation(); this.forgetPaused(x); this.hovered = null; cx.notify(); })
+        .child(svg("mods/workspace-chrome/x.svg").size(12))))
+      .when(this.hovered !== `paused-${x.session}`, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - x.at))))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child("⏸"));
+    const pausedOpen = !this.folded.has("paused");
+    const pausedRows = paused.length ? [
+      h_flex()
+        .id("paused")
+        .px(8)
+        .pt(8)
+        .h(30)
+        .flex_none()
+        .gap(6)
+        .items_center()
+        .text_size(11)
+        .font_medium()
+        .cursor_pointer()
+        .hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => { pausedOpen ? this.folded.add("paused") : this.folded.delete("paused"); cx.notify(); })
+        .child(div().text_color(t.dim).child("Paused"))
+        .child(div().text_color(t.dim).child(String(paused.length)))
+        .child(div().flex_1())
+        .when(!pausedOpen, (el) => el.child(svg("mods/workspace-chrome/chevron-right.svg").size(11).flex_none().text_color(t.dim))),
+      ...(pausedOpen ? paused.map(pausedRow) : []),
+    ] : [];
     const rows = shut ? [] : collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : [...groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]), ...pausedRows];
 
     return v_flex()
       .size_full()
@@ -988,7 +1145,18 @@ export default class Agents extends View {
                 .child("Agents")
                 .when(shut && list.length > 0, (el) => el.child(div().text_color(t.muted).child(String(list.length)))),
             )
-            .child(
+            .child(h_flex().gap(10).items_center()
+              .child(
+              div()
+                .id("ag-pause-idle")
+                .text_size(11)
+                .text_color(this.pauseAsk && Date.now() - this.pauseAsk < 4000 ? t.accent : t.dim)
+                .cursor_pointer()
+                .hover((s) => s.text_color(t.foreground))
+                .tooltip(this.pauseAsk && Date.now() - this.pauseAsk < 4000 ? "Click again to pause every idle Claude session" : "Pause idle: end every idle Claude session, keeping it under Paused")
+                .on_click((_e, cx) => { this.pauseIdle(agents()); cx.notify(); })
+                .child("⏸"))
+              .child(
               div()
                 .id("ag-sort")
                 .text_size(11)
@@ -997,7 +1165,7 @@ export default class Agents extends View {
                 .on_click(() => openOverlay({ mod: SELF, kind: "popup", width: 200, height: 140, props: { sortMenu: true } }))
                 .tooltip(`Sort agents: ${sort.label}`)
                 .child(svg(`mods/workspace-chrome/${sort.icon}.svg`).size(14)),
-            ),
+            )),
         ),
       )
       .when(!collapsed && !shut, (el) => el.child(this.filterBar(t)))
