@@ -136,9 +136,24 @@
   # =stack/grafana=; nothing is set up by hand except the agents' service
   # account (below). No sign-up, no anonymous access, nothing sent home.
 
+  # Grafana 13 no longer ships its Prometheus, Loki and Tempo datasources: it
+  # downloads them from grafana.com on first start. Here they come from nixpkgs
+  # instead, with the Drilldown apps (logs, traces and metrics explored without
+  # writing queries), and that download is off, so what runs is what the flake
+  # pins.
+
   services.grafana = {
     enable = true;
+    declarativePlugins = with pkgs.grafanaPlugins; [
+      prometheus
+      loki
+      tempo
+      grafana-lokiexplore-app
+      grafana-exploretraces-app
+      grafana-metricsdrilldown-app
+    ];
     settings = {
+      plugins.preinstall_disabled = true;
       server = {
         http_addr = "0.0.0.0";
         http_port = 3000;
