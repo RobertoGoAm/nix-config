@@ -68,6 +68,31 @@ colour_side() {
   fi
 }
 
+# The diffs the forge left out as too large, made here from the two commits
+# with git, in the forge's shape (from the first @@ on), when they come to
+# less than LARGE_DIFF bytes. Past that the file stays too large, but with its
+# real line counts as add and del, so the tab never reads +0 -0 for it.
+LARGE_DIFF=2000000
+
+fill_large() {
+  local out=$1 dir=$2 i old new d counts
+  [ -n "$old_rev" ] && [ -n "$new_rev" ] || return 0
+  : >"$dir/large"
+  while IFS=$'\t' read -r i old new; do
+    d=$(git diff --no-color --no-ext-diff -U3 "$old_rev" "$new_rev" -- "$old" "$new" 2>/dev/null | sed -n '/^@@/,$p') || continue
+    counts=$(git diff --numstat "$old_rev" "$new_rev" -- "$old" "$new" 2>/dev/null | awk '{a += $1; r += $2} END {printf "%d %d", a, r}')
+    if [ -n "$d" ] && [ "${#d}" -lt "$LARGE_DIFF" ]; then
+      printf '%s\n' "$d" | jq -Rsc --argjson i "$i" '{i: $i, diff: ., too_large: false}'
+    else
+      jq -nc --argjson i "$i" --arg c "$counts" '{i: $i, too_large: true, add: ($c | split(" ")[0] | tonumber), del: ($c | split(" ")[1] | tonumber)}'
+    fi >>"$dir/large"
+  done < <(jq -r '.files | to_entries[] | select(.value.too_large and (.value.generated | not)) | "\(.key)\t\(.value.old_path // .value.new_path)\t\(.value.new_path // .value.old_path)"' "$out")
+  [ -s "$dir/large" ] || return 0
+  jq -c --slurpfile large "$dir/large" \
+    '.files |= [to_entries[] | . as $e | ($large | map(select(.i == $e.key)) | first) as $l | $e.value + (if $l then ($l | del(.i)) else {} end)]' \
+    "$out" >"$out.filled" && mv "$out.filled" "$out"
+}
+
 # Adds hl_old and hl_new to each file of the show answer in $1: its sides'
 # lines, coloured with ANSI escapes, in diff order. null when there is
 # nothing worth colouring or bat fails; the tab then draws plain text. $2 is
@@ -77,6 +102,7 @@ highlight() {
   shift 2
   dir=$(dirname "$out")
   revisions "$out" "$@"
+  fill_large "$out" "$dir"
   while IFS= read -r -d '' old_path && IFS= read -r -d '' path && IFS= read -r -d '' diff; do
     (
       if [ -n "$diff" ] && [ "${#diff}" -lt 400000 ] &&

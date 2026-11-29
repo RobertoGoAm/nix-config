@@ -617,9 +617,12 @@ export default class Mrs extends View {
     }
     let longest = 0;
     const width = Math.max(20, cols - 4);
+    this.stats = [];
     d.files.forEach((f, fi) => {
       const parsed = f.too_large ? [] : parseDiff(f.diff ?? "");
-      const add = parsed.filter((r) => r.sign === "+").length, del = parsed.filter((r) => r.sign === "-").length;
+      const add = f.too_large && f.add != null ? f.add : parsed.filter((r) => r.sign === "+").length;
+      const del = f.too_large && f.del != null ? f.del : parsed.filter((r) => r.sign === "-").length;
+      this.stats[fi] = { add, del };
       const read = this.reads[f.new_path] === digest(f.diff ?? "");
       push({ kind: "file", file: fi, status: f.status, path: f.new_path, from: f.status === "R" ? f.old_path : null, add, del, read });
       if (read) {
@@ -630,6 +633,7 @@ export default class Mrs extends View {
       }
       if (f.too_large) push({ kind: "text", file: fi, text: "Too large to show here: open it in the browser (o) or tuicr (t)." });
       else if (f.generated) push({ kind: "text", file: fi, text: "Generated file." });
+      else if (!(f.diff ?? "").trim()) push({ kind: "text", file: fi, text: f.status === "R" ? "Renamed; its content is unchanged." : "No change to its content: a mode change, or an empty or binary file." });
       let oi = 0, ni = 0;
       for (const r of parsed) {
         const row = { ...r, file: fi };
@@ -762,6 +766,39 @@ export default class Mrs extends View {
     return (this.detail?.files ?? []).filter((f) => this.isRead(f)).length;
   }
 
+  /** How much of the request is read, by changed lines, a file without any counting as one. */
+  readPercent() {
+    const files = this.detail?.files ?? [];
+    let all = 0, read = 0;
+    files.forEach((f, fi) => {
+      const s = this.stats?.[fi] ?? { add: 0, del: 0 };
+      const w = Math.max(1, s.add + s.del);
+      all += w;
+      if (this.isRead(f)) read += w;
+    });
+    return all ? Math.round((100 * read) / all) : 0;
+  }
+
+  /** The file at the top of the diff as it is scrolled, or under the cursor before a layout. */
+  fileBar(t) {
+    const d = this.detail;
+    if (!d || !this.rows.length) return null;
+    const v = this.view();
+    const top = this.rows[v ? Math.min(v.first, this.rows.length - 1) : this.cur];
+    const fi = top?.file;
+    if (fi == null || top.kind === "file") return null;
+    const f = d.files[fi];
+    const s = this.stats?.[fi] ?? { add: 0, del: 0 };
+    const color = f.status === "A" ? t.ansi2 : f.status === "D" ? t.ansi1 : t.working;
+    return h_flex().flex_none().h(24).px(14).gap(8).items_center().border_b(1).border_color(t.border).bg(t.raised).text_size(11)
+      .child(div().flex_none().text_color(color).child(f.status))
+      .child(div().flex_1().min_w(0).truncate().font_semibold().child(f.status === "R" ? `${f.old_path} → ${f.new_path}` : f.new_path))
+      .when(this.isRead(f), (el) => el.child(div().flex_none().text_color(t.done).child("✓ read")))
+      .child(div().flex_none().text_color(t.ansi2).child(`+${s.add}`))
+      .child(div().flex_none().text_color(t.ansi1).child(`−${s.del}`))
+      .child(div().flex_none().text_color(t.dim).child(`file ${fi + 1} of ${d.files.length}`));
+  }
+
   // Marks the cursor's file read (or the one picked in the sidebar's files),
   // folding it away and moving on to the next unread one, or unfolds it
   // again; saved at once, with the place.
@@ -802,7 +839,7 @@ export default class Mrs extends View {
   }
 
   restore(a, how = "center") {
-    if (!a) { this.cur = this.firstLine(); this.scroll.scroll_to_item(this.cur, "center"); return; }
+    if (!a) { this.cur = 0; this.scroll.scroll_to_item(0, "top"); return; }
     const files = this.detail.files;
     let i = -1;
     if (a.thread) i = this.rows.findIndex((r) => r.thread === a.thread && r.head);
@@ -815,11 +852,6 @@ export default class Mrs extends View {
     this.cur = Math.max(0, this.cur);
     if (how === "keep") this.reveal(this.cur);
     else this.scroll.scroll_to_item(this.cur, "center");
-  }
-
-  firstLine() {
-    const i = this.rows.findIndex((r) => r.kind === "line" && r.sign !== " ");
-    return i >= 0 ? i : 0;
   }
 
   go(i, how) {
@@ -1267,7 +1299,7 @@ export default class Mrs extends View {
           : chip(mr.approvals_left ? `${mr.approvals_left} approval${mr.approvals_left === 1 ? "" : "s"} to go` : "not approved"))
         .when(open > 0, (el) => el.child(chip(`${open} open thread${open === 1 ? "" : "s"}`, t.working)))
         .when(drafts > 0, (el) => el.child(chip(`${drafts} draft${drafts === 1 ? "" : "s"} · S publishes`, t.accent)))
-        .when(d.files.length > 0, (el) => el.child(chip(`${this.readCount()}/${d.files.length} read`, this.readCount() === d.files.length ? t.done : t.dim))));
+        .when(d.files.length > 0, (el) => el.child(chip(`${this.readCount()}/${d.files.length} files · ${this.readPercent()}% read`, this.readCount() === d.files.length ? t.done : t.dim))));
   }
 
   diffRow(r, i, t, size) {
@@ -1382,7 +1414,9 @@ export default class Mrs extends View {
     const message = this.detailError ?? (!d ? (this.loadingDetail ? "Loading the merge request…" : this.iid == null ? (this.list && !this.ordered().length ? "No open merge requests." : "Pick a merge request.") : "") : null);
     return v_flex().flex_1().min_w(0).h_full().min_h(0)
       .child(this.header(t) ?? div())
+      .child(this.fileBar(t) ?? div())
       .child(div().id("mrs-diff-box").flex_1().min_h(0).relative().font_family(settings().font_family ?? "JetBrains Mono").text_size(size)
+        .on_scroll_wheel((_e, cx) => cx.notify())
         .on_size_change((s, cx) => {
           const zoom = settings().zoom || 1;
           const height = Math.floor(s.height / zoom);

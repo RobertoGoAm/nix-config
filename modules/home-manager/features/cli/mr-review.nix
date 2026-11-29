@@ -31,6 +31,12 @@
 # the same colours as the terminals beside it. A file too large or generated,
 # or one bat fails on, is drawn plain.
 
+# A diff the forge leaves out as too large is made here instead, from the
+# same two commits with =git diff=, when it comes to under 2 MB; past that
+# the file stays too large but shows its real line counts. A file with no
+# diff at all says why: a rename, or a mode change, an empty or a binary
+# file.
+
 # A repository on GitHub goes to =mr-review-github= (=mr-review-github.sh=),
 # which answers the same calls in the same shapes, so the tab knows one helper.
 # GitLab's draft notes are GitHub's pending review there: one per pull request

@@ -44,7 +44,7 @@ leaves the whole list blank. HTML comments, which templates leave, are dropped.
 The diff is every file in one list, each line's threads under it and my
 drafts under those, and at the end the threads that sit on no line: the
 merge request's conversation, and threads whose line a later push took
-away. Where I was in each merge request is kept per space, so coming back to
+away. A merge request opens at its description the first time. Where I was in each merge request is kept per space, so coming back to
 one puts the cursor on the same line; it is saved every few seconds as the
 cursor moves.
 
@@ -160,6 +160,12 @@ go through bat run together, PHP named outright as a hunk rarely has the
 terminal colours, which the tab paints in Herdr's theme, so the diff takes
 the same colours as the terminals beside it. A file too large or generated,
 or one bat fails on, is drawn plain.
+
+A diff the forge leaves out as too large is made here instead, from the
+same two commits with =git diff=, when it comes to under 2 MB; past that
+the file stays too large but shows its real line counts. A file with no
+diff at all says why: a rename, or a mode change, an empty or a binary
+file.
 
 A repository on GitHub goes to =mr-review-github= (=mr-review-github.sh=),
 which answers the same calls in the same shapes, so the tab knows one helper.
