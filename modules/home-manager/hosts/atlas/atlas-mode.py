@@ -103,12 +103,17 @@ def notify(message):
 
 
 def controller():
-    """Whether a real (not virtual) Xbox controller is connected."""
+    """Whether a real Xbox controller is connected, by USB, adapter or Bluetooth.
+
+    Emulated pads (Steam Input's, made through uinput) live under
+    /sys/devices/virtual/input and are skipped. A Bluetooth pad lives under
+    /sys/devices/virtual/misc/uhid, as the kernel reaches it through uhid, and counts.
+    """
     base = "/sys/class/input"
     for name in os.listdir(base):
         if not name.startswith("js"):
             continue
-        if "/virtual/" in os.path.realpath(os.path.join(base, name)):
+        if "/devices/virtual/input/" in os.path.realpath(os.path.join(base, name)):
             continue
         try:
             with open(os.path.join(base, name, "device", "id", "vendor")) as f:
