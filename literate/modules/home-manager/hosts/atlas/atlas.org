@@ -193,6 +193,101 @@ it differs. Until the secret exists, nothing happens.
   '';
 #+end_src
 
+* CI's runners are watched
+
+Every 3 minutes a user timer runs =make -C ~/singularity runners-check=,
+singularity's own check, which names any slot that isn't up. It only looks:
+starting or stopping the slots is singularity's job. After 3 failures in a
+row, 9 minutes, atlas's Telegram bot sends the check's output once, and once
+more when the check passes again. A message Telegram didn't take is sent again
+at the next failure.
+
+The bot's token and the chat ID are the same =netdata_telegram= secret as
+netdata's, decrypted at activation into a copy only this user reads; netdata's
+copy in =/etc/netdata= is for the container's user alone.
+
+#+begin_src nix
+  home.activation.atlasAlertsTelegram = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    key="$HOME/.config/sops/age/atlas.txt"
+    secrets="$HOME/.config/nix-secrets/atlas-secrets.yaml"
+    if [ -f "$key" ] && grep -q '^netdata_telegram:' "$secrets" 2>/dev/null; then
+      run install -d -m 700 "$HOME/.config/atlas-alerts"
+      new=$(umask 077; mktemp "$HOME/.config/atlas-alerts/.new.XXXXXX")
+      if SOPS_AGE_KEY_FILE="$key" ${pkgs.sops}/bin/sops -d --extract '["netdata_telegram"]' "$secrets" > "$new" 2>/dev/null; then
+        run mv -f "$new" "$HOME/.config/atlas-alerts/telegram.env"
+      else
+        rm -f "$new"
+        warnEcho "atlas: couldn't decrypt netdata_telegram"
+      fi
+    fi
+  '';
+
+  systemd.user.services.runners-check =
+    let
+      check = pkgs.writeShellApplication {
+        name = "runners-check";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.curl
+        ];
+        text = ''
+          state=''${XDG_STATE_HOME:-$HOME/.local/state}/runners-check
+          mkdir -p "$state"
+          failures=$(cat "$state/failures" 2>/dev/null || echo 0)
+
+          # Telegram, with the token in curl's config on stdin, out of the process list
+          send() {
+            [ -r "$HOME/.config/atlas-alerts/telegram.env" ] || return 1
+            # shellcheck disable=SC1091
+            . "$HOME/.config/atlas-alerts/telegram.env"
+            printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TELEGRAM_BOT_TOKEN" |
+              curl --fail --silent --show-error --max-time 20 --output /dev/null --config - \
+                --data-urlencode "chat_id=$DEFAULT_RECIPIENT_TELEGRAM" \
+                --data-urlencode "text=$(printf '%s' "$1" | head -c 3900)"
+          }
+
+          if out=$(timeout 150 make -s -C "$HOME/singularity" runners-check 2>&1); then
+            if [ "$failures" -ge 3 ]; then
+              send "✅ atlas: make runners-check passes again" || true
+            fi
+            echo 0 >"$state/failures"
+            exit 0
+          fi
+
+          failures=$((failures + 1))
+          printf '%s\n' "$out" >&2
+          if [ "$failures" -eq 3 ]; then
+            if ! send "⚠️ atlas: make runners-check failed 3 times in a row, over 9 minutes
+
+          $out"; then
+              failures=2
+            fi
+          fi
+          echo "$failures" >"$state/failures"
+          exit 1
+        '';
+      };
+    in
+    {
+      Unit.Description = "singularity's runners-check, with a Telegram alert after 3 failures in a row";
+      Service = {
+        Type = "oneshot";
+        ExecStart = lib.getExe check;
+        # make and docker are the system's
+        Environment = [ "PATH=/usr/bin:/bin" ];
+      };
+    };
+
+  systemd.user.timers.runners-check = {
+    Unit.Description = "singularity's runners-check every 3 minutes";
+    Timer = {
+      OnBootSec = "3min";
+      OnUnitActiveSec = "3min";
+    };
+    Install.WantedBy = [ "timers.target" ];
+  };
+#+end_src
+
 * CI follows the mode
 
 atlas runs runners for more than one project, and from more than one CI, so
