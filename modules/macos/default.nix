@@ -62,12 +62,29 @@
 
     services.mac-app-util.enable = false;
 
+    # Each Mac's own sops key
+
+    # Besides the age key both Macs share (and Bitwarden keeps), each Mac holds a
+    # sops key of its own, for the secrets only that Mac may open: an ed25519 key in
+    # =/var/lib/sops-nix=, readable by root alone, made on the first activation and
+    # never copied anywhere. It is made before sops-nix runs, which happens at the
+    # end of activation, and sops-nix opens secrets with both keys.
+
+    system.activationScripts.preActivation.text = lib.mkIf config.features.security.sops.enable ''
+      if [ ! -f /var/lib/sops-nix/host_ed25519 ]; then
+        install -d -m 700 -o root -g wheel /var/lib/sops-nix
+        ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C "sops@$(/bin/hostname -s)" -f /var/lib/sops-nix/host_ed25519
+        chmod 600 /var/lib/sops-nix/host_ed25519
+        chmod 644 /var/lib/sops-nix/host_ed25519.pub
+      fi
+    '';
+
     sops = lib.mkIf config.features.security.sops.enable {
       defaultSopsFile = "/Users/${user}/.config/nix-secrets/secrets.yaml";
       validateSopsFiles = false;
       age = {
         keyFile = "/Users/${user}/.config/sops/age/system_keys.txt";
-        sshKeyPaths = [ ];
+        sshKeyPaths = [ "/var/lib/sops-nix/host_ed25519" ];
       };
 
       # System-level secrets. Generic ones (your own personal keys + env
