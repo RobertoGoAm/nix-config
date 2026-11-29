@@ -220,8 +220,11 @@
         check-pins "$CONFIG_DIR" || true
       };
 
-      # Every machine at once. The builds run side by side: this Mac's, vulcan's
-      # over SSH (its checkout fast-forwarded to origin first) and atlas's whole
+      # Every machine at once, all on this Mac's flake.lock: vulcan's and atlas's
+      # checkouts are fast-forwarded to origin with their own lock set aside and
+      # this one copied in, so an input bumped here (nix-update-all) never stops
+      # their merge and every machine builds the same pins. The builds run side
+      # by side: this Mac's, vulcan's over SSH and atlas's whole
       # home-manager switch, which needs no sudo and runs in a user unit of its
       # own so it survives restarting the services it changes, and argos's
       # argos-deploy, which builds and switches on argos itself with no
@@ -249,14 +252,16 @@
         ( cd "$HOME/nix-config" && nix build --impure --no-link --print-out-paths ".#darwinConfigurations.$host.system" ) \
           >"$logs/$host.out" 2>"$logs/$host.log" &
         local p1=$!
-        ssh vulcan 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
-          nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system' \
+        local sync='cd ~/nix-config && git checkout -q -- flake.lock && git fetch -q origin && git merge --ff-only -q origin/master'
+        { ssh vulcan "$sync" && scp -q "$HOME/nix-config/flake.lock" vulcan:nix-config/flake.lock &&
+          ssh vulcan 'cd ~/nix-config && nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system'; } \
           >"$logs/vulcan.out" 2>"$logs/vulcan.log" &
         local p2=$!
-        ssh atlas 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
+        { ssh atlas "$sync" && scp -q "$HOME/nix-config/flake.lock" atlas:nix-config/flake.lock &&
+          ssh atlas 'cd ~/nix-config &&
           systemd-run --user --unit atlas-home --collect --wait --quiet bash -lc \
             ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; cd ~/nix-config && home-manager switch --flake .#robertogoam@atlas --impure";
-          rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' \
+          rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc'; } \
           >"$logs/atlas.log" 2>&1 &
         local p3=$!
         argos-deploy >"$logs/argos.log" 2>&1 &
