@@ -1,0 +1,53 @@
+# Prometheus: scrapes this host's stack and takes remote writes from the
+# Collector and Tempo. Rule files are relative to this file.
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+  external_labels:
+    monitor: argos
+  # A target that grows too many series or labels fails its scrape instead of
+  # filling the store.
+  sample_limit: 20000
+  label_limit: 40
+  label_name_length_limit: 128
+  label_value_length_limit: 512
+
+storage:
+  tsdb:
+    out_of_order_time_window: 30m
+  exemplars:
+    max_exemplars: 100000
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:9093"]
+
+rule_files:
+  - rules/*.yml
+  - rules/slo/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+        labels:
+          host: argos
+  - job_name: otelcol
+    static_configs:
+      - targets: ["127.0.0.1:8888"]
+  - job_name: tempo
+    static_configs:
+      - targets: ["127.0.0.1:3200"]
+  - job_name: loki
+    static_configs:
+      - targets: ["127.0.0.1:3100"]
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["127.0.0.1:9093"]
+  - job_name: grafana
+    static_configs:
+      - targets: ["127.0.0.1:3000"]

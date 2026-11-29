@@ -41,15 +41,16 @@
 
       };
 
-      # The Ergo telemetry VPS, reached over the tailnet
+      # argos, the observability VPS, reached over the tailnet
 
       # HostName is the server's Tailscale name, not its public address: the
-      # address stays out of this public repo, and SSH on the server can be
-      # closed to the internet once Tailscale is up there. The key is the one
-      # sops writes from ssh_id_ergo_telemetry (see the macOS module).
+      # address stays out of this public repo, and SSH on the server is closed to
+      # the internet once Tailscale is up there (see =modules/nixos/argos=). The
+      # key is the one sops writes from ssh_id_ergo_telemetry (see the macOS
+      # module). =ergo-telemetry=, its name before it was argos, still works.
 
-      "ergo-telemetry" = {
-        HostName = "ergo-telemetry";
+      "argos ergo-telemetry" = {
+        HostName = "argos";
         User = "robertogoam";
         IdentityFile = "~/.ssh/ergo-telemetry";
         IdentitiesOnly = "yes";

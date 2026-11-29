@@ -1,0 +1,202 @@
+#+TITLE: nixos argos observability
+#+PROPERTY: header-args:nix :tangle (my/lit-target) :comments org :mkdirp yes
+
+* What argos runs
+
+The OpenTelemetry Collector takes OTLP from the suite's hosts over the
+tailnet (gRPC 4317, HTTP 4318) and hands each signal to its store on this
+host: traces to Tempo, metrics to Prometheus, logs to Loki. Grafana shows
+the three linked to each other, and Alertmanager sends Prometheus's alerts
+to Telegram. Everything but the Collector's OTLP ports and Grafana listens
+on 127.0.0.1 only.
+
+| Port  | What                          | Reached from                     |
+|-------+-------------------------------+----------------------------------|
+| 4317  | Collector, OTLP gRPC          | the suite's hosts, over tailnet  |
+| 4318  | Collector, OTLP HTTP          | the suite's hosts, over tailnet  |
+| 3000  | Grafana                       | the owner's devices, over tailnet|
+| 22    | SSH                           | the owner's devices, over tailnet|
+| 4417  | Tempo, OTLP from the Collector| this host                        |
+| 3200  | Tempo                         | this host                        |
+| 3100  | Loki                          | this host                        |
+| 9090  | Prometheus                    | this host                        |
+| 9093  | Alertmanager                  | this host                        |
+| 9100  | node exporter                 | this host                        |
+| 8888  | Collector's own metrics       | this host                        |
+
+Each service reads a plain config file from =stack/=, not one generated
+from Nix, so the product repository's local compose profile can mount the
+same files; only the addresses (127.0.0.1 here, a service name there)
+differ.
+
+Retention, sized to the 120 GB disk with room to spare: traces 14 days
+(Tempo), logs 30 days (Loki), metrics 90 days or 30 GB, whichever comes
+first (Prometheus). The journal is capped at 1 GB. With a handful of hosts
+sending, the stores stay far below that; the =DiskSpaceLow= and
+=DiskFillsWithinADay= alerts say when that changes.
+
+#+begin_src nix
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
+{
+#+end_src
+
+* The Collector
+
+The contrib build, for the processors the config uses: memory_limiter,
+batch, attributes and redaction for personal data, transform to keep
+identifiers off metric labels. The module validates the file when the
+system is built.
+
+#+begin_src nix
+  services.opentelemetry-collector = {
+    enable = true;
+    package = pkgs.opentelemetry-collector-contrib;
+    configFile = ./stack/otelcol.yaml;
+  };
+#+end_src
+
+* Traces, logs, metrics
+
+#+begin_src nix
+  services.tempo = {
+    enable = true;
+    configFile = ./stack/tempo.yaml;
+  };
+
+  services.loki = {
+    enable = true;
+    configFile = ./stack/loki.yaml;
+  };
+#+end_src
+
+Prometheus's rule files are named relative to its config, as compose
+would mount them; here the =rules/= of the store copy takes their place.
+The remote-write receiver is what the Collector and Tempo write to, and
+exemplar storage keeps the trace IDs that come with their samples.
+
+#+begin_src nix
+  services.prometheus = {
+    enable = true;
+    listenAddress = "127.0.0.1";
+    port = 9090;
+    retentionTime = "90d";
+    extraFlags = [
+      "--storage.tsdb.retention.size=30GB"
+      "--web.enable-remote-write-receiver"
+      "--enable-feature=exemplar-storage"
+    ];
+    configText =
+      builtins.replaceStrings [ "rules/" ] [ "${./stack/prometheus/rules}/" ]
+        (builtins.readFile ./stack/prometheus/prometheus.yml);
+
+    exporters.node = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      enabledCollectors = [ "systemd" ];
+    };
+#+end_src
+
+Alertmanager's Telegram token and chat come from argos's sops file through
+an environment file. Its config only makes sense once they are filled in,
+so the module's own check is off and the build checks a copy filled with
+stand-ins instead.
+
+#+begin_src nix
+    alertmanager = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      port = 9093;
+      configText = builtins.readFile ./stack/alertmanager.yml;
+      checkConfig = false;
+      environmentFile = config.sops.templates."alertmanager.env".path;
+      extraFlags = [ "--cluster.listen-address=" ];
+    };
+  };
+
+  system.checks = [
+    (pkgs.runCommand "argos-alertmanager-config" { } ''
+      TELEGRAM_BOT_TOKEN=123:stand-in TELEGRAM_CHAT_ID=-1 \
+        ${lib.getExe pkgs.envsubst} -i ${./stack/alertmanager.yml} -o alertmanager.yml
+      ${pkgs.prometheus-alertmanager}/bin/amtool check-config alertmanager.yml
+      touch $out
+    '')
+  ];
+#+end_src
+
+* Grafana
+
+Datasources, their links and the stack's dashboard are provisioned from
+=stack/grafana=; nothing is set up by hand except the agents' service
+account (below). No sign-up, no anonymous access, nothing sent home.
+
+#+begin_src nix
+  services.grafana = {
+    enable = true;
+    settings = {
+      server = {
+        http_addr = "0.0.0.0";
+        http_port = 3000;
+        domain = "argos";
+        root_url = "http://argos:3000/";
+      };
+      security = {
+        admin_user = "admin";
+        admin_password = "$__file{${config.sops.secrets.grafana_admin_password.path}}";
+        secret_key = "$__file{${config.sops.secrets.grafana_secret_key.path}}";
+        disable_gravatar = true;
+      };
+      users.allow_sign_up = false;
+      "auth.anonymous".enabled = false;
+      analytics = {
+        reporting_enabled = false;
+        check_for_updates = false;
+        check_for_plugin_updates = false;
+        feedback_links_enabled = false;
+      };
+      news.news_feed_enabled = false;
+    };
+    provision = {
+      enable = true;
+      datasources.path = ./stack/grafana/datasources.yaml;
+      dashboards.settings = {
+        apiVersion = 1;
+        providers = [
+          {
+            name = "argos";
+            type = "file";
+            disableDeletion = true;
+            allowUiUpdates = false;
+            options.path = ./stack/grafana/dashboards;
+          }
+        ];
+      };
+    };
+  };
+#+end_src
+
+The agents' read access is a Grafana service account with the Viewer role,
+=agents-read=, made once through Grafana's API: its token is kept on the
+Macs (=grafana_argos_viewer_token= in =nix-secrets/secrets.yaml=), where the
+agents that will use it run, for a read-only Grafana MCP server
+(dec-agents-read-telemetry). No session uses it yet.
+
+* Secrets
+
+#+begin_src nix
+  sops.secrets = {
+    grafana_admin_password.owner = "grafana";
+    grafana_secret_key.owner = "grafana";
+    telegram_bot_token = { };
+    telegram_chat_id = { };
+  };
+  sops.templates."alertmanager.env".content = ''
+    TELEGRAM_BOT_TOKEN=${config.sops.placeholder.telegram_bot_token}
+    TELEGRAM_CHAT_ID=${config.sops.placeholder.telegram_chat_id}
+  '';
+}
+#+end_src

@@ -91,6 +91,21 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+
+    # argos follows NixOS stable, not the Macs' pin
+
+    # argos, the observability VPS, is the one NixOS system here. It takes its
+    # packages from the NixOS release branch rather than the revision the Macs are
+    # held at: that branch gets security fixes backported, and argos upgrades itself
+    # from it every night (see =modules/nixos/argos=). disko lays out its disk for
+    # the first install.
+
+    nixpkgs-argos.url = "github:nixos/nixpkgs/nixos-26.11";
+
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs-argos";
+    };
   };
 
   outputs =
@@ -107,6 +122,8 @@
       nixgl,
       nixvim,
       sops-nix,
+      nixpkgs-argos,
+      disko,
       ...
     }@inputs:
     let
@@ -250,5 +267,20 @@
       homeConfigurations = lib.mapAttrs' (
         host: system: lib.nameValuePair "${user}@${host}" (mkHome host system)
       ) hosts;
+
+      # NixOS configuration entrypoint
+
+      # argos only, and outside =hosts=: it has no home-manager configuration and
+      # is built on itself (=argos-deploy=), never on the Macs.
+
+      nixosConfigurations.argos = nixpkgs-argos.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit inputs user; };
+        modules = [
+          disko.nixosModules.disko
+          sops-nix.nixosModules.sops
+          ./modules/nixos/argos/argos.nix
+        ];
+      };
     };
 }

@@ -99,6 +99,23 @@ a rewrite. aarch64-darwin is a supported system (verified via flake show).
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+#+end_src
+
+* argos follows NixOS stable, not the Macs' pin
+
+argos, the observability VPS, is the one NixOS system here. It takes its
+packages from the NixOS release branch rather than the revision the Macs are
+held at: that branch gets security fixes backported, and argos upgrades itself
+from it every night (see =modules/nixos/argos=). disko lays out its disk for
+the first install.
+
+#+begin_src nix
+    nixpkgs-argos.url = "github:nixos/nixpkgs/nixos-26.11";
+
+    disko = {
+      url = "github:nix-community/disko";
+      inputs.nixpkgs.follows = "nixpkgs-argos";
+    };
   };
 
   outputs =
@@ -115,6 +132,8 @@ a rewrite. aarch64-darwin is a supported system (verified via flake show).
       nixgl,
       nixvim,
       sops-nix,
+      nixpkgs-argos,
+      disko,
       ...
     }@inputs:
     let
@@ -277,6 +296,23 @@ Available through 'home-manager switch --flake .#your-username@your-hostname'
       homeConfigurations = lib.mapAttrs' (
         host: system: lib.nameValuePair "${user}@${host}" (mkHome host system)
       ) hosts;
+#+end_src
+
+* NixOS configuration entrypoint
+
+argos only, and outside =hosts=: it has no home-manager configuration and
+is built on itself (=argos-deploy=), never on the Macs.
+
+#+begin_src nix
+      nixosConfigurations.argos = nixpkgs-argos.lib.nixosSystem {
+        system = "x86_64-linux";
+        specialArgs = { inherit inputs user; };
+        modules = [
+          disko.nixosModules.disko
+          sops-nix.nixosModules.sops
+          ./modules/nixos/argos/argos.nix
+        ];
+      };
     };
 }
 #+end_src

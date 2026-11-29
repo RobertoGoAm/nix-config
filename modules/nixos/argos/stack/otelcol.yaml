@@ -1,0 +1,77 @@
+# The OpenTelemetry Collector: OTLP in from the suite's hosts, out to Tempo,
+# Prometheus and Loki on this host.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 1024
+    spike_limit_mib: 256
+
+  # Personal data and credentials, by attribute key, on every signal. Token
+  # counts (gen_ai.usage.input_tokens) end in "tokens" and stay.
+  attributes/denied:
+    actions:
+      - pattern: '(?i)^(enduser\..+|user\.(id|name|full_name|email|hash|roles)|.*\.?e-?mail(_address)?|.*\.?(phone|phone_number)|client\.address|source\.address|net\.peer\.ip|user_agent\.original|http\.request\.header\.(authorization|cookie|x-api-key)|http\.response\.header\.set-cookie|(.*[._])?(password|passwd|secret|client_secret|api[_-]?key|token|access_token|refresh_token|auth_token|bearer))$'
+        action: delete
+
+  # The same data where it turns up in a value under another key.
+  redaction:
+    allow_all_keys: true
+    blocked_values:
+      - '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'
+      - '(?i)bearer\s+[A-Za-z0-9._~+/=-]{8,}'
+    summary: silent
+
+  # Identifiers stay on spans and logs and never become metric labels
+  # (dec-ids-stay-off-metric-labels): each value would be a series of its own.
+  transform/ids-off-metrics:
+    error_mode: ignore
+    metric_statements:
+      - context: datapoint
+        statements:
+          - delete_matching_keys(attributes, "(?i)(^|[._])(node|task|actor|trace|span)[._-]?id$")
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "(?i)(^|[._])(node|task|actor|trace|span)[._-]?id$")
+
+  batch: {}
+
+exporters:
+  otlp/tempo:
+    endpoint: 127.0.0.1:4417
+    tls:
+      insecure: true
+  prometheusremotewrite:
+    endpoint: http://127.0.0.1:9090/api/v1/write
+  otlphttp/loki:
+    endpoint: http://127.0.0.1:3100/otlp
+
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 127.0.0.1
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/denied, redaction, batch]
+      exporters: [otlp/tempo]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/denied, transform/ids-off-metrics, batch]
+      exporters: [prometheusremotewrite]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, attributes/denied, redaction, batch]
+      exporters: [otlphttp/loki]
