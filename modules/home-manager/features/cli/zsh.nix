@@ -223,8 +223,11 @@
       # Every machine at once. The builds run side by side: this Mac's, vulcan's
       # over SSH (its checkout fast-forwarded to origin first) and atlas's whole
       # home-manager switch, which needs no sudo and runs in a user unit of its
-      # own so it survives restarting the services it changes. Each writes to a
-      # log of its own, so their output never interleaves. Only then, one after
+      # own so it survives restarting the services it changes, and argos's
+      # argos-deploy, which builds and switches on argos itself with no
+      # password (the committed tree: a lock nix-update-all just bumped reaches
+      # it once committed). Each writes to a log of its own, so their output
+      # never interleaves. Only then, one after
       # the other, the two Macs activate, as each asks for its sudo password and
       # two prompts can't share one terminal. A failed build shows the end of
       # its log and nothing is activated.
@@ -242,7 +245,7 @@
         echo "🔐 sudo for $host, asked now so the builds can run unattended..."
         sudo -v || return 1
 
-        echo "⚙️  Building $host and vulcan, switching atlas, side by side..."
+        echo "⚙️  Building $host and vulcan, switching atlas and argos, side by side..."
         ( cd "$HOME/nix-config" && nix build --impure --no-link --print-out-paths ".#darwinConfigurations.$host.system" ) \
           >"$logs/$host.out" 2>"$logs/$host.log" &
         local p1=$!
@@ -256,8 +259,10 @@
           rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' \
           >"$logs/atlas.log" 2>&1 &
         local p3=$!
+        argos-deploy >"$logs/argos.log" 2>&1 &
+        local p4=$!
 
-        for name pid in "$host" $p1 vulcan $p2 atlas $p3; do
+        for name pid in "$host" $p1 vulcan $p2 atlas $p3 argos $p4; do
           if wait $pid; then
             echo "  ✓ $name"
           else
@@ -282,7 +287,7 @@
 
         rm -rf "$logs"
         echo
-        echo "✅ $host, vulcan and atlas rebuilt."
+        echo "✅ $host, vulcan, atlas and argos rebuilt."
       }
 
       # Bump flake inputs here, give vulcan and atlas the same flake.lock, then
