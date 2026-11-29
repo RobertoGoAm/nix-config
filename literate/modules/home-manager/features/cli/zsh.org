@@ -312,20 +312,17 @@
       # the same copy. ARGOS_HOST reaches it another way, such as
       # robertogoam@<its public address> before the tailnet is up.
       argos-deploy() {
-        local host=''${ARGOS_HOST:-argos} src rev
+        local host=''${ARGOS_HOST:-argos} rev
         local ssh=(ssh -i "$HOME/.ssh/ergo-telemetry" -o IdentitiesOnly=yes)
         rev=$(git -C "$HOME/nix-config" rev-parse --short HEAD) || return 1
         git -C "$HOME/nix-config" diff --quiet HEAD -- . ':!flake.lock' ||
           echo "⚠️  Uncommitted changes in nix-config are not deployed."
-        src=$(mktemp -d -t argos-deploy.XXXXXX) || return 1
-        git -C "$HOME/nix-config" archive HEAD | tar -x -C "$src" || { rm -rf "$src"; return 1; }
         echo "📦 Sending nix-config $rev and nix-secrets/argos to $host..."
-        "''${ssh[@]}" "$host" sudo install -d -m 700 /var/lib/argos &&
-          rsync -a --delete -e "''${ssh[*]}" --rsync-path="sudo rsync" --chmod=D700,F600 "$src/" "$host:/var/lib/argos/nix-config/" &&
-          rsync -a --delete -e "''${ssh[*]}" --rsync-path="sudo rsync" --chmod=D700,F600 "$HOME/.config/nix-secrets/argos/" "$host:/var/lib/argos/private/"
-        local rc=$?
-        rm -rf "$src"
-        (( rc == 0 )) || return $rc
+        # Each tree is unpacked beside the old one and swapped in, so a
+        # transfer that breaks off leaves the last good copy.
+        local send='set -e; d=/var/lib/argos/$1; sudo install -d -m 700 /var/lib/argos; sudo rm -rf "$d.new"; sudo install -d -m 700 "$d.new"; sudo tar -x -C "$d.new" --no-same-owner; sudo chmod -R go= "$d.new"; sudo rm -rf "$d.old"; [ ! -e "$d" ] || sudo mv "$d" "$d.old"; sudo mv "$d.new" "$d"; sudo rm -rf "$d.old"'
+        git -C "$HOME/nix-config" archive HEAD | "''${ssh[@]}" "$host" sh -c "'$send'" _ nix-config &&
+          tar -C "$HOME/.config/nix-secrets/argos" -c . | "''${ssh[@]}" "$host" sh -c "'$send'" _ private || return 1
         echo "⚙️  Building and switching on $host..."
         "''${ssh[@]}" "$host" sudo nixos-rebuild switch --impure --flake path:/var/lib/argos/nix-config#argos -L
       }
