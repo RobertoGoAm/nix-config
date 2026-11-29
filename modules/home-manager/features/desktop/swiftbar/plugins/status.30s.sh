@@ -121,13 +121,15 @@ HOLDER="$(pmset -g assertions 2>/dev/null | awk -F'[()]' '/PreventUserIdleDispla
 DISK="$(df -h / 2>/dev/null | awk 'NR==2{print $4" free, "$5" used"}')"
 METRICS="$(macmon pipe --samples 1 2>/dev/null || true)"
 # Containers: show what is up and what is not. Exited containers are not
-# flagged — one here has been down six weeks on purpose — but an unhealthy one
-# is unambiguous.
+# flagged — one here has been down six weeks on purpose — but a running one
+# whose health check fails is unambiguous. Only running ones: a container
+# stopped by hand keeps the last health result it had, and its check fails
+# as it shuts down, so it would read as unhealthy for as long as it is off.
 CONTAINERS="$(timeout 8 docker ps -a --format '{{.Names}}\t{{.State}}' 2>/dev/null || true)"
 # Distinguish "no containers" from "could not ask": with OrbStack closed the
 # section used to vanish silently, which reads exactly like everything is fine.
 DOCKER_UP=$(timeout 8 docker info >/dev/null 2>&1 && echo 1 || echo 0)
-UNHEALTHY="$(timeout 8 docker ps -a --filter health=unhealthy --format '{{.Names}}' 2>/dev/null | tr '\n' ' ' || true)"
+UNHEALTHY="$(timeout 8 docker ps --filter health=unhealthy --format '{{.Names}}' 2>/dev/null | tr '\n' ' ' || true)"
 
 # /bin/ps explicitly: this profile's ps is procps, whose flags differ. rss is
 # KiB, pcpu is a percentage, and comm is a full path that contains spaces — so
