@@ -224,33 +224,68 @@
         check-pins "$CONFIG_DIR" || true
       };
 
-      # Every machine at once: this Mac through nix-build, then vulcan and
-      # atlas over SSH, each from its own checkout pulled to origin first. vulcan
-      # activates with sudo, so it asks for its password; atlas switches its
-      # home-manager configuration in a user unit of its own, so the switch
-      # survives restarting the services it changes. Stops at the first failure.
+      # Every machine at once. The builds run side by side: this Mac's, vulcan's
+      # over SSH (its checkout fast-forwarded to origin first) and atlas's whole
+      # home-manager switch, which needs no sudo and runs in a user unit of its
+      # own so it survives restarting the services it changes. Each writes to a
+      # log of its own, so their output never interleaves. Only then, one after
+      # the other, the two Macs activate, as each asks for its sudo password and
+      # two prompts can't share one terminal. A failed build shows the end of
+      # its log and nothing is activated.
       nix-build-all() {
         if [[ "$TERM_PROGRAM" != "Apple_Terminal" && -z "$NIX_REBUILD_HERE" && -z "$SSH_CONNECTION" ]]; then
           _nix_rebuild_in_terminal nix-build-all
           return $?
         fi
 
-        echo "🖥️  $(hostname -s)"
-        nix-build || return 1
+        local host logs here vul failed=0 name pid
+        host=$(hostname -s)
+        logs=$(mktemp -d -t nix-build-all)
 
-        echo
-        echo "🖥️  vulcan"
-        ssh -t vulcan 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
-          sys=$(nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system) &&
-          sudo nix-env -p /nix/var/nix/profiles/system --set "$sys" &&
-          sudo "$sys/sw/bin/darwin-rebuild" activate' || return 1
+        echo "🔐 sudo for $host, asked now so the builds can run unattended..."
+        sudo -v || return 1
 
-        echo
-        echo "🖥️  atlas"
+        echo "⚙️  Building $host and vulcan, switching atlas, side by side..."
+        ( cd "$HOME/nix-config" && nix build --impure --no-link --print-out-paths ".#darwinConfigurations.$host.system" ) \
+          >"$logs/$host.out" 2>"$logs/$host.log" &
+        local p1=$!
+        ssh vulcan 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
+          nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system' \
+          >"$logs/vulcan.out" 2>"$logs/vulcan.log" &
+        local p2=$!
         ssh atlas 'cd ~/nix-config && git fetch -q origin && git merge --ff-only -q origin/master &&
           systemd-run --user --unit atlas-home --collect --wait --quiet bash -lc \
             ". /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh; cd ~/nix-config && home-manager switch --flake .#robertogoam@atlas --impure";
-          rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' || return 1
+          rc=$?; journalctl --user -u atlas-home -o cat --no-pager -n 5; exit $rc' \
+          >"$logs/atlas.log" 2>&1 &
+        local p3=$!
+
+        for name pid in "$host" $p1 vulcan $p2 atlas $p3; do
+          if wait $pid; then
+            echo "  ✓ $name"
+          else
+            echo "  ✗ $name, the end of $logs/$name.log:"
+            tail -n 15 "$logs/$name.log" | sed 's/^/      /'
+            failed=1
+          fi
+        done
+        (( failed )) && { echo "Nothing activated."; return 1; }
+
+        here=$(<"$logs/$host.out")
+        vul=$(<"$logs/vulcan.out")
+
+        echo
+        echo "⚙️  Activating $host..."
+        sudo nix-env -p /nix/var/nix/profiles/system --set "$here" &&
+          sudo "$here/sw/bin/darwin-rebuild" activate || return 1
+
+        echo
+        echo "⚙️  Activating vulcan (its sudo password)..."
+        ssh -t vulcan "sudo nix-env -p /nix/var/nix/profiles/system --set $vul && sudo $vul/sw/bin/darwin-rebuild activate" || return 1
+
+        rm -rf "$logs"
+        echo
+        echo "✅ $host, vulcan and atlas rebuilt."
       }
 
       # Bump flake inputs here, give vulcan and atlas the same flake.lock, then
