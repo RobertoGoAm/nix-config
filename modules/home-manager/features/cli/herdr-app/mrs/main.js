@@ -9,7 +9,21 @@ const CONFIRM_MS = 5000;
 const rowHeight = (size) => Math.ceil(size * 1.7);
 const charWidth = (size) => size * 0.62;
 
-const untab = (text) => text.replace(/[^\t]*\t/g, (s) => s.slice(0, -1).padEnd((s.length - 1) - (s.length - 1) % 4 + 4));
+/** Tabs to spaces, to the next multiple of four, in one pass: a regex over a long line with no tab is quadratic. */
+const untab = (text) => {
+  if (!text.includes("\t")) return text;
+  let out = "";
+  let col = 0;
+  let from = 0;
+  for (let i = text.indexOf("\t"); i >= 0; i = text.indexOf("\t", from)) {
+    col += i - from;
+    const pad = 4 - (col % 4);
+    out += text.slice(from, i) + " ".repeat(pad);
+    col += pad;
+    from = i + 1;
+  }
+  return out + text.slice(from);
+};
 
 const age = (when) => {
   const t = Date.parse(when ?? "");
