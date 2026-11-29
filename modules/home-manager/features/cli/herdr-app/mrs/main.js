@@ -1,6 +1,6 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, Scrollbar, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { run, exec, theme, settings, props, checking, nextCommand, window, terminals, shared, spaces, notify } from "herdr";
+import { run, exec, theme, settings, props, checking, nextCommand, window, terminals, shared, setShared, spaces, notify } from "herdr";
 
 const POLL_MS = 120000;
 const STALE_MS = 30000;
@@ -285,7 +285,7 @@ const GROUPS = [
   { id: "others", label: "Others", test: (m) => !m.mine && !m.review && !m.reviewed },
 ];
 
-const HINTS = "n e move · h i sideways · N E request · f files · b sidebar · ]f [f file · ]c [c change · ]t [t thread · gx link · m read · w wrap · v select · c comment · C general · r reply · x resolve · D drop draft · a approve · S submit · o browser · t tuicr · R refresh";
+const HINTS = "n e move · h i sideways · N E request · f files · b sidebar · ]f [f file · ]c [c change · ]t [t thread · gx link · m read · w wrap · v select · c comment · C general · r reply · x resolve · D drop draft · a approve · S submit · o browser · P pipeline · t tuicr · R refresh";
 const LIST_HINTS = "n e move · enter or i open · f requests or files · m read · esc back · b hides the sidebar";
 
 export default class Mrs extends View {
@@ -1041,6 +1041,17 @@ export default class Mrs extends View {
     this.act(cx, "Publishing…", ["submit", this.folder, String(this.detail.mr.iid)], `Published ${n} comment${n === 1 ? "" : "s"}.`);
   }
 
+  /** Shows the request's pipeline in this space's CI tab (ci-review.org), found by its head commit. */
+  openCi() {
+    const mr = this.detail?.mr;
+    if (!mr) return;
+    const name = `CI · ${String(this.folder ?? "").split("/").filter(Boolean).pop()}`;
+    const tab = spaces().find((x) => x.id === this.space)?.tabs.find((x) => x.name === name);
+    if (!tab) { this.say("This space has no CI tab: open one from the + menu."); return; }
+    setShared("ci.open", { space: this.space, folder: this.folder, sha: mr.sha ?? null, url: mr.pipeline_url ?? null, at: Date.now() });
+    run("tab.select", { id: tab.id });
+  }
+
   tuicr() {
     const mr = this.detail?.mr;
     if (!mr) return;
@@ -1088,6 +1099,7 @@ export default class Mrs extends View {
     else if (k === "R") { this.loadList(cx); this.loadDetail(cx, true); this.say("Refreshing…"); }
     else if (k === "o") { const url = this.side === "list" ? mrs[this.pick]?.url : this.detail?.mr.url; if (url) exec("open", [url]).catch(() => {}); }
     else if (k === "t") this.tuicr();
+    else if (k === "P") this.openCi();
     else if (k === "N") step(1);
     else if (k === "E") step(-1);
     else if (k === "b") this.toggleBar();

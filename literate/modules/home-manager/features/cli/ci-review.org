@@ -1,0 +1,108 @@
+#+TITLE: cli ci-review
+#+PROPERTY: header-args:nix :tangle (my/lit-target) :comments org :mkdirp yes
+
+* CI followed inside Herdr
+
+Every Herdr space on a GitLab or GitHub repository gets a CI tab beside its
+MRs tab: the repository's recent pipelines (GitLab) or workflow runs (GitHub)
+on the left, and the one picked on the right with its stages and jobs, down
+to a job's log. It is for following CI without opening the forge in a
+browser: what is running, what failed and why, and running it again.
+
+The list holds the forty most recent, in three groups: running, failed and
+done. Each shows its status, its number, the commit's title, the merge or
+pull request it ran for (or its branch), who started it, how long it took
+and when it last moved. =f= narrows it to mine, the default branch, or the
+requests, and the choice is kept.
+
+The pipeline on the right lists its jobs by stage, each with its status,
+duration, runner, and the times it was retried; a failed job says why when
+the forge does, and one allowed to fail says so. Opening a pipeline picks its
+first failed job. =i= opens a job's log in the terminal's colours, with the
+forge's timestamps and section markers taken out, landing on its first error:
+a line the forge marks as one, or prints in red, or that reads like one
+(=ERROR=, =FAIL=, a traceback). =]e= and =[e= go from error to error, =/=
+searches and =]s= =[s= go from match to match. A log longer than three
+megabytes is shown from its end, and says so.
+
+Everything follows along by itself: the list every minute, every fifteen
+seconds while something runs; the open pipeline every eight seconds and the
+open job's log every four while they run, the log staying at its end when the
+cursor is there. A pipeline I started that finishes, and one on the default
+branch that fails, is announced once with a Herdr notification, which shows
+the tab when clicked. A tab's first list only learns what is there.
+
+=r= runs the picked job again, =R= every failed job of the pipeline, =x=
+cancels the pipeline and =p= starts a manual job (GitLab only: GitHub has
+none). Each asks for the same key a second time within five seconds, as it
+changes the forge for everyone. =P= in the MRs tab shows the request's
+pipeline here, found by its URL or its head commit.
+
+| Keys       | What they do                                               |
+|------------+------------------------------------------------------------|
+| =n= =e=    | down and up: a pipeline, a job, a log line                 |
+| =i=        | open: the pipeline from the list, the job's log            |
+| =h=        | back: from the log to the jobs, from the jobs to the list  |
+| =N= =E=    | next and previous pipeline                                 |
+| =f=        | all, mine, the default branch, or requests                 |
+| =ctrl-d/u= | half a page of log                                         |
+| =gg= =G=   | top and bottom                                             |
+| =]e= =[e=  | next and previous error in the log                         |
+| =/=        | search the log; =]s= =[s= next and previous match          |
+| =<= =>=    | move the log sideways                                      |
+| =r=        | retry the job (twice)                                      |
+| =R=        | retry every failed job (twice)                             |
+| =x=        | cancel the pipeline (twice)                                |
+| =p=        | start a manual job (twice)                                 |
+| =o= =y=    | open in the browser, copy its URL                          |
+| =ctrl-r=   | fetch everything again now                                 |
+
+The tab is opened with the space's other companions by the requests panel,
+offered in the new-space launcher and the tab bar's =+= menu.
+
+** The forge side
+
+=ci-review= (=ci-review.sh=) answers every call with one JSON document, in
+the same shapes for either forge, so the mod holds no forge knowledge and the
+helper can be tried from a terminal: =ci-review list .= in a checkout. It
+reads the forge, the host and the project from the folder's =origin=.
+
+- GitLab: =list= is one GraphQL query for the forty pipelines with their
+  commit titles, users and requests; =show= reads the pipeline, its commit and
+  all its jobs, retried ones included, keeping each job's latest attempt and
+  counting the others; stages come in the order their first job was made.
+- GitHub: =list= is the repository's workflow runs; =show= the run and its
+  latest jobs, grouped into stages by the workflow name a reusable workflow
+  puts before " / ".
+- Statuses come back as one set of words for both: created, pending,
+  running, success, failed, canceled, skipped, manual or scheduled.
+
+#+begin_src nix
+{ pkgs, ... }:
+let
+  ciReview = pkgs.writeShellApplication {
+    name = "ci-review";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gh
+      pkgs.git
+      pkgs.glab
+      pkgs.gnused
+      pkgs.jq
+    ];
+    bashOptions = [
+      "nounset"
+      "pipefail"
+    ];
+    text = builtins.readFile ./ci-review.sh;
+  };
+in
+{
+  home.packages = [ ciReview ];
+
+  home.file.".config/herdr-app/mods/ci" = {
+    source = ./herdr-app/ci;
+    recursive = true;
+  };
+}
+#+end_src

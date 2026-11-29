@@ -198,7 +198,10 @@ export default class Requests extends View {
           added = true;
         };
         if (where !== home() && !remote) open("Notes", `Notes · ${project}`, { folder: where, argv: ["notes"] });
-        if (where !== home() && await this.hasOrigin(where)) open("MRs", `MRs · ${project}`, { mod: "mrs", props: { folder: where, space: s.id } });
+        if (where !== home() && await this.hasOrigin(where)) {
+          open("MRs", `MRs · ${project}`, { mod: "mrs", props: { folder: where, space: s.id } });
+          open("CI", `CI · ${project}`, { mod: "ci", props: { folder: where, space: s.id } });
+        }
         if (jira) {
           for (const [kind, view] of JIRA_TABS) open(kind, `${kind} · ${project} (${jira})`, { mod: "jira", props: { folder: where, space: s.id, view } });
         }

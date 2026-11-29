@@ -95,6 +95,7 @@ export default class NewMenu extends View {
       this.companion(space, "Neovim", glyph("✎"), () => run("tab.new", { space: space.id, folder, argv: ["nvim", "."] })),
       this.companion(space, "Notes", glyph("¶"), () => run("tab.new", { space: space.id, name: `Notes · ${project}`, folder, argv: ["notes"] }), !remote, remote ? "this computer only" : ""),
       this.companion(space, "MRs", glyph("⇄"), () => run("tab.new", { space: space.id, name: `MRs · ${project}`, mod: "mrs", props: { folder, space: space.id } })),
+      this.companion(space, "CI", glyph("⚙"), () => run("tab.new", { space: space.id, name: `CI · ${project}`, mod: "ci", props: { folder, space: space.id } })),
       ...[["Kanban", "board", "▦"], ["Backlog", "backlog", "≡"]].map(([kind, view, c]) =>
         this.companion(space, kind, glyph(c), () => run("tab.new", { space: space.id, name: `${kind} · ${project} (${jira})`, mod: "jira", props: { folder, space: space.id, view } }), Boolean(jira) && !remote, remote ? "this computer only" : jiraHint)),
     ];

@@ -104,6 +104,7 @@ the diff where it will land, and =D= on it drops it.
 | =S=         | publish every draft (asks for a second =S=)                   |
 | =y=         | copy =path:line=, for a Claude session                        |
 | =o=         | open the merge request in the browser                         |
+| =P=         | show its pipeline in the space's CI tab (=ci-review.org=)     |
 | =t=         | open it in tuicr                                              |
 | =R=         | fetch everything again now                                    |
 

@@ -28,7 +28,7 @@ const PROVIDERS = {
 };
 const ORDER = ["claude", "codex", "shell"];
 const MAX_RECENT = 12;
-const COMPANIONS = [["notes", "Notes"], ["mrs", "MRs"], ["kanban", "Kanban"], ["backlog", "Backlog"]];
+const COMPANIONS = [["notes", "Notes"], ["mrs", "MRs"], ["ci", "CI"], ["kanban", "Kanban"], ["backlog", "Backlog"]];
 const PENDING_MS = 10 * 60000;
 
 function fuzzy(q, text) {
@@ -56,7 +56,7 @@ export default class Launcher extends View {
     this.effort = { claude: "default", codex: "default", ...(last.effort ?? {}) };
     this.machine = props()?.machine !== undefined ? (props().machine || null) : (last.machine ?? null);
     this.asTab = Boolean(last.asTab);
-    this.extras = { editor: true, prs: false, notes: true, kanban: true, backlog: true, ...(last.extras ?? {}) };
+    this.extras = { editor: true, prs: false, notes: true, ci: true, kanban: true, backlog: true, ...(last.extras ?? {}) };
     this.machines = [null];
     this.dirs = {};
     this.query = "";
