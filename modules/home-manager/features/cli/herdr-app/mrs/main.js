@@ -508,14 +508,15 @@ export default class Mrs extends View {
           this.moveOn(cx, iid);
           return;
         }
-        const keep = this.detail?.mr.iid === iid ? this.anchor() : detail.state?.pos ?? this.savedAnchor(iid);
+        const same = this.detail?.mr.iid === iid;
+        const keep = same ? this.anchor() : detail.state?.pos ?? this.savedAnchor(iid);
         this.detail = detail;
         this.detailError = null;
         this.detailAt = Date.now();
         this.reads = detail.state?.reads ?? this.stored(`read:${this.scope}:${iid}`, {});
         this.savedText = JSON.stringify(detail.state?.pos ?? null);
         this.build();
-        this.restore(keep);
+        this.restore(keep, same ? "keep" : "center");
       } catch (e) {
         if (token !== this.token) return;
         this.detailError = String(e.message ?? e);
@@ -723,7 +724,7 @@ export default class Mrs extends View {
   // Shows a file in the diff: its header, with the cursor on it.
   showFile(fi) {
     const i = this.rows.findIndex((y) => y.kind === "file" && y.file === fi);
-    if (i >= 0) this.go(i);
+    if (i >= 0) { this.go(i); this.scroll.scroll_to_item(i, "top"); }
   }
 
   showBar(view) {
@@ -783,7 +784,7 @@ export default class Mrs extends View {
     if (next < 0) next = this.rows.findIndex(unread);
     if (was || next < 0) {
       this.cur = header(r.file);
-      this.scroll.scroll_to_item(this.cur, "center");
+      this.reveal(this.cur, "jump");
     } else {
       // On its first change, with the file's header at the top of the diff
       // when both fit; else the change in the middle.
@@ -800,7 +801,7 @@ export default class Mrs extends View {
     this.say(was ? `${f.new_path} is unread again.` : n === d.files.length ? `All ${n} files read.` : `Read ${n} of ${d.files.length} files.`);
   }
 
-  restore(a) {
+  restore(a, how = "center") {
     if (!a) { this.cur = this.firstLine(); this.scroll.scroll_to_item(this.cur, "center"); return; }
     const files = this.detail.files;
     let i = -1;
@@ -812,7 +813,8 @@ export default class Mrs extends View {
     }
     this.cur = i >= 0 ? i : Math.min(a.index ?? 0, this.rows.length - 1);
     this.cur = Math.max(0, this.cur);
-    this.scroll.scroll_to_item(this.cur, "center");
+    if (how === "keep") this.reveal(this.cur);
+    else this.scroll.scroll_to_item(this.cur, "center");
   }
 
   firstLine() {
@@ -820,16 +822,50 @@ export default class Mrs extends View {
     return i >= 0 ? i : 0;
   }
 
-  go(i) {
+  go(i, how) {
     if (!this.rows.length) return;
     this.cur = Math.max(0, Math.min(this.rows.length - 1, i));
-    this.scroll.scroll_to_item(this.cur, "center");
+    this.reveal(this.cur, how);
+    this.saveAnchor();
+  }
+
+  /** The rows on screen, from the list's last layout; null before it has one. */
+  view() {
+    const rh = rowHeight(settings().font_size);
+    const h = this.scroll.viewport_size().height;
+    if (!h) return null;
+    const first = Math.ceil(Math.abs(this.scroll.offset().y) / rh);
+    const count = Math.max(1, Math.floor(h / rh));
+    return { first, last: first + count - 1, count };
+  }
+
+  /**
+   * Scrolls only when row i would be off screen or within the margin of an
+   * edge, as nvim's scrolloff does; how "jump" centres a row that is off screen.
+   */
+  reveal(i, how) {
+    const v = this.view();
+    if (!v) { this.scroll.scroll_to_item(i, "center"); return; }
+    const margin = Math.min(3, Math.floor((v.count - 1) / 2));
+    if (i >= v.first + margin && i <= v.last - margin) return;
+    if (how === "jump" && (i < v.first || i > v.last)) { this.scroll.scroll_to_item(i, "center"); return; }
+    const top = i < v.first + margin ? i - margin : i - v.count + 1 + margin;
+    this.scroll.scroll_to_item(Math.max(0, top), "top");
+  }
+
+  /** Ctrl-d and Ctrl-u: the view and the cursor move together. */
+  pageBy(dir) {
+    const v = this.view();
+    const n = this.page();
+    if (v) this.scroll.scroll_to_item(Math.max(0, Math.min(this.rows.length - v.count, v.first + dir * n)), "top");
+    this.cur = Math.max(0, Math.min(this.rows.length - 1, this.cur + dir * n));
+    if (!v) this.reveal(this.cur);
     this.saveAnchor();
   }
 
   seek(dir, test) {
     for (let i = this.cur + dir; i >= 0 && i < this.rows.length; i += dir) {
-      if (test(this.rows[i], i)) { this.go(i); return true; }
+      if (test(this.rows[i], i)) { this.go(i, "jump"); return true; }
     }
     return false;
   }
@@ -1069,8 +1105,8 @@ export default class Mrs extends View {
     else if (k === "i" || k === "right") this.sideways(1);
     else if (k === "n" || k === "down") this.go(this.cur + 1);
     else if (k === "e" || k === "up") this.go(this.cur - 1);
-    else if (k === "ctrl-d") this.go(this.cur + this.page());
-    else if (k === "ctrl-u") this.go(this.cur - this.page());
+    else if (k === "ctrl-d") this.pageBy(1);
+    else if (k === "ctrl-u") this.pageBy(-1);
     else if (k === "G") this.go(this.rows.length - 1);
     else if (k === "v" || k === "V") this.visual = this.visual == null ? this.cur : null;
     else if (k === "c") this.startComment(cx);

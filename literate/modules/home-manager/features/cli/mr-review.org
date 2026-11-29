@@ -48,6 +48,12 @@ away. Where I was in each merge request is kept per space, so coming back to
 one puts the cursor on the same line; it is saved every few seconds as the
 cursor moves.
 
+The diff scrolls only when the cursor comes within three lines of its edge,
+as nvim's =scrolloff= does: a click, =n= and =e= leave the view where it is,
+and so does a reload of the request in the background. =]f=, =]c= and =]t=
+centre what they find when it is off screen, =ctrl-d= and =ctrl-u= move the
+view with the cursor, and a file opened from the sidebar comes to the top.
+
 Long lines wrap, at a space where one is near, onto rows of their own marked
 =↪= and without numbers, each still the line it belongs to, so a comment there
 lands on it. =w= lets them run on instead, and =h= and =i= (or =<= and =>=)
