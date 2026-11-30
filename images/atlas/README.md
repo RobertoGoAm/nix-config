@@ -119,6 +119,39 @@ Telegram, through the same bot as before:
 
 The dashboards are on argos's Grafana, `argos: hosts` among them.
 
+## Recovering on its own
+
+A stopgap while the RAM is suspect (btrfs caught bit flips at write time twice, and a hang in
+btrfs writeback needed a hard reset): atlas restarts itself rather than limping or freezing.
+
+- **Frozen kernel:** systemd pets the board's watchdog (sp5100_tco, `RuntimeWatchdogSec=60s`,
+  `system.conf.d/50-atlas-watchdog.conf`), so the board resets it within about a minute.
+- **Panic:** `kernel.panic=10` and `kernel.panic_on_oops=1` (`sysctl.d/60-atlas-panic.conf`);
+  a panic reboots after 10 seconds, and its last lines survive in EFI pstore (the boot argument in
+  `bootc/kargs.d/50-atlas-pstore.toml`). The kernel has no hung-task detection, so those keys
+  apply only if a later one has it.
+- **atlas-guard** (`/usr/bin/atlas-guard`, `atlas-guard.service`, root) follows the kernel's
+  messages and reboots on purpose on:
+  - btrfs forced read-only or reporting corruption;
+  - an Oops, `BUG:`, a general protection fault or a KFENCE report that didn't panic;
+  - a hung-task warning;
+  - IO pressure (`full` avg60) above 50 for 3 minutes.
+
+  First it sends the Telegram alert, then it saves the last 200 kernel lines to
+  `/boot/atlas-guard/`, then it syncs, remounts and reboots through sysrq. It makes no more than 3
+  automatic reboots in 6 hours, watchdog and panic reboots included. Past that it alerts and leaves
+  atlas as it is, for a person. Back up after any automatic reboot, it says on Telegram what
+  caused it.
+
+`atlas-guard status` shows the count. `sudo atlas-guard test readonly` (or `oops`, `hung`)
+injects a kernel line with the dry-run mark: the alert goes out, nothing reboots.
+
+To turn a part off:
+- the guard: `sudo systemctl disable --now atlas-guard`;
+- the watchdog: a drop-in in `/etc/systemd/system.conf.d/` with `RuntimeWatchdogSec=off`, then
+  `sudo systemctl daemon-reexec`;
+- the panics: an `/etc/sysctl.d/` file setting the keys to 0, then `sudo sysctl --system`.
+
 ## When the graphics card arrives
 
 A Radeon (the R9700) needs nothing: the AMD image already drives it, and containers reach it

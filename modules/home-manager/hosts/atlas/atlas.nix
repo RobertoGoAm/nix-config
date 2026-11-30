@@ -169,6 +169,43 @@ in
     fi
   '';
 
+  # atlas-guard's Telegram bot
+
+  # atlas-guard (the image's =/usr/bin/atlas-guard=), the root service that
+  # reboots atlas before a failing kernel or filesystem locks it up, alerts with
+  # atlas's own Telegram bot, the =netdata_telegram= secret. Activation writes it
+  # to =/etc/atlas-guard/telegram.env=, readable by root only. The file is root's,
+  # so what was written is remembered as a digest in
+  # =~/.local/state/atlas/guard-telegram.sha256=, and sudo is only needed when the
+  # secret changes; a switch with no sudo at hand (=nix-build-all= runs it
+  # unattended) then warns and goes on, and the next one from a terminal with
+  # =sudo -v= done writes it. Until the secret exists, nothing happens.
+
+  home.activation.atlasGuardTelegram = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    key="$HOME/.config/sops/age/atlas.txt"
+    secrets="$HOME/.config/nix-secrets/atlas-secrets.yaml"
+    written="$HOME/.local/state/atlas/guard-telegram.sha256"
+    if [ -f "$key" ] && grep -q '^netdata_telegram:' "$secrets" 2>/dev/null; then
+      new=$(umask 077; mktemp)
+      if SOPS_AGE_KEY_FILE="$key" ${pkgs.sops}/bin/sops -d --extract '["netdata_telegram"]' "$secrets" > "$new" 2>/dev/null; then
+        sum=$(sha256sum < "$new" | cut -d' ' -f1)
+        if [ "$sum" != "$(cat "$written" 2>/dev/null)" ]; then
+          if /usr/bin/sudo -n true 2>/dev/null; then
+            run /usr/bin/sudo -n install -d -m 0700 /etc/atlas-guard
+            run /usr/bin/sudo -n install -m 0400 -o root -g root "$new" /etc/atlas-guard/telegram.env
+            run mkdir -p "$(dirname "$written")"
+            [ -n "''${DRY_RUN:-}" ] || printf '%s\n' "$sum" > "$written"
+          else
+            warnEcho "atlas: atlas-guard's telegram.env needs writing; switch again after sudo -v"
+          fi
+        fi
+      else
+        warnEcho "atlas: couldn't decrypt netdata_telegram"
+      fi
+      rm -f "$new"
+    fi
+  '';
+
   # CI's runners are watched
 
   # Every 3 minutes a user timer runs =make -C ~/singularity runners-check=,

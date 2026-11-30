@@ -1,0 +1,4 @@
+# Keep a panic's last kernel lines in EFI variables (pstore), which systemd-pstore
+# moves to /var/lib/systemd/pstore at the next boot; atlas-guard reads it to say
+# the reboot was a panic. Bazzite's kernel has it built in but off.
+kargs = ["efi_pstore.pstore_disable=0"]

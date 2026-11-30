@@ -60,6 +60,6 @@ dnf5 install -y node-exporter
 
 # System files: atlas-setup, the one-time steps a running system needs, and SSH by key only
 cp -a /ctx/system_files/. /
-chmod 0755 /usr/bin/atlas-setup
+chmod 0755 /usr/bin/atlas-setup /usr/bin/atlas-guard
 
-systemctl enable otel-agent.service osqueryd.service atlas-temps.service
+systemctl enable otel-agent.service osqueryd.service atlas-temps.service atlas-guard.service

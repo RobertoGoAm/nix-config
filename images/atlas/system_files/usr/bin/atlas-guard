@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# atlas-guard: reboots atlas on purpose, with a record, before a failing kernel
+# or filesystem locks it up, and says on Telegram why it went down.
+#
+#   atlas-guard run           the service (atlas-guard.service)
+#   atlas-guard stopping      its ExecStop: marks an ordinary shutdown
+#   atlas-guard test <cause>  injects a kernel line carrying the dry-run mark;
+#                             the service alerts and reboots nothing
+#                             (causes: readonly, oops, hung)
+#   atlas-guard status        the reboots it counts and whether it's holding
+#
+# What it reacts to, from the kernel's messages:
+#   readonly   btrfs forced read-only, a corrupt leaf, or write-time corruption
+#   oops       an Oops, "BUG:", a general protection fault, a KFENCE report
+#   hung       a "blocked for more than" hung-task warning
+# and io-pressure: /proc/pressure/io "full" avg60 above 50 three minutes in a row.
+# With panic_on_oops and hung_task_panic set, an Oops or a hung task usually
+# panics first and the kernel reboots on its own; this catches what doesn't.
+#
+# Each time: the alert, then the last 200 kernel lines saved to /boot (ext4,
+# apart from btrfs, so writable when btrfs isn't), then sync, remount
+# read-only and reboot through /proc/sysrq-trigger (s, u, b). Never more than
+# 3 automatic reboots in 6 hours, watchdog and panic reboots included: past
+# that it alerts once and holds, for a person. After any automatic reboot it
+# says on Telegram, once back up, what caused it.
+set -uo pipefail
+
+STATE=/boot/atlas-guard
+ENV=/etc/atlas-guard/telegram.env
+MARK='atlas-guard:dry-run'
+LIMIT=3
+WINDOW=$((6 * 3600))
+
+# /boot may be mounted read-only; it is made writable just for the write.
+on_boot() {
+  local ro=0
+  if ! mkdir -p "$STATE" 2>/dev/null || ! touch "$STATE/.w" 2>/dev/null; then
+    mount -o remount,rw /boot && ro=1
+    mkdir -p "$STATE"
+  fi
+  rm -f "$STATE/.w"
+  "$@"
+  local rc=$?
+  sync
+  [ "$ro" = 1 ] && mount -o remount,ro /boot
+  return $rc
+}
+
+say() {
+  local token chat
+  if [ ! -r "$ENV" ]; then
+    echo "atlas-guard: no $ENV, so no Telegram: $1" >&2
+    return 1
+  fi
+  token=$(sed -n 's/^TELEGRAM_BOT_TOKEN=//p' "$ENV" | tr -d "\"'")
+  chat=$(sed -n 's/^DEFAULT_RECIPIENT_TELEGRAM=//p' "$ENV" | tr -d "\"'" | cut -d' ' -f1)
+  curl -fsS -m 20 --retry 6 --retry-all-errors --retry-delay 10 -o /dev/null \
+    "https://api.telegram.org/bot${token}/sendMessage" \
+    --data-urlencode "chat_id=${chat}" --data-urlencode "text=$1" ||
+    echo "atlas-guard: Telegram didn't take: $1" >&2
+}
+
+recent() {
+  local now=$1 n=0 t
+  [ -f "$STATE/reboots" ] || { echo 0; return; }
+  while read -r t _; do [ $((now - t)) -lt "$WINDOW" ] && n=$((n + 1)); done < "$STATE/reboots"
+  echo "$n"
+}
+
+count() { printf '%s %s\n' "$(date +%s)" "$1" >> "$STATE/reboots"; }
+
+save_kernel() { dmesg -T 2>/dev/null | tail -n 200 > "$STATE/$(date +%Y%m%d-%H%M%S)-$1.log"; }
+
+# Before a reboot of its own: the kernel lines, the count, and the cause for
+# the report after it.
+record() { save_kernel "$1"; count "$1"; printf '%s\n' "$1" > "$STATE/pending"; }
+
+mark_boot() { rm -f "$STATE/clean" "$STATE/pending" "$STATE/held"; printf '%s\n' "$1" > "$STATE/boot"; }
+
+act() {
+  local cause=$1 line=$2 dry=$3 now
+  now=$(date +%s)
+  if [ "$dry" = 1 ]; then
+    say "atlas-guard dry run on atlas: would reboot for $cause. Kernel line: $line"
+    on_boot save_kernel "dryrun-$cause"
+    echo "atlas-guard: dry run for $cause, nothing rebooted"
+    return
+  fi
+  [ -e "$STATE/held" ] && return
+  if [ "$(recent "$now")" -ge "$LIMIT" ]; then
+    say "atlas: $cause, but it has rebooted itself $LIMIT times in 6 hours; staying up as it is, for a person. Kernel line: $line"
+    on_boot touch "$STATE/held"
+    return
+  fi
+  say "atlas is rebooting itself: $cause. Kernel line: $line"
+  on_boot record "$cause"
+  echo "atlas-guard: rebooting for $cause"
+  echo s > /proc/sysrq-trigger
+  sleep 3
+  echo u > /proc/sysrq-trigger
+  sleep 2
+  echo b > /proc/sysrq-trigger
+}
+
+# Once per boot: was the last stop an ordinary one, and if not, why.
+boot_report() {
+  local id cause=""
+  id=$(cat /proc/sys/kernel/random/boot_id)
+  [ "$(cat "$STATE/boot" 2>/dev/null)" = "$id" ] && return
+  if [ ! -e "$STATE/boot" ]; then
+    on_boot mark_boot "$id"
+    return
+  fi
+  if [ -e "$STATE/clean" ]; then
+    :
+  elif [ -s "$STATE/pending" ]; then
+    cause="$(cat "$STATE/pending") (atlas-guard rebooted it)"
+  elif find /var/lib/systemd/pstore -mindepth 1 -newer "$STATE/boot" 2>/dev/null | grep -q .; then
+    cause="a kernel panic (its last lines are in /var/lib/systemd/pstore)"
+    on_boot count panic
+  elif [ $(( $(cat /sys/class/watchdog/watchdog0/bootstatus 2>/dev/null || echo 0) & 0x20 )) -ne 0 ]; then
+    cause="the hardware watchdog (the kernel had stopped)"
+    on_boot count watchdog
+  else
+    cause="an unclean stop: the watchdog, a panic that left no record, or power"
+    on_boot count unclean
+  fi
+  on_boot mark_boot "$id"
+  [ -n "$cause" ] && say "atlas is back up after an automatic reboot. Cause: $cause."
+}
+
+io_pressure() {
+  local over=0 avg
+  while sleep 60; do
+    avg=$(awk '/^full/ { for (i = 1; i <= NF; i++) if ($i ~ /^avg60=/) { sub("avg60=", "", $i); print $i } }' /proc/pressure/io)
+    if awk -v a="${avg:-0}" 'BEGIN { exit !(a > 50) }'; then over=$((over + 1)); else over=0; fi
+    if [ "$over" -ge 3 ]; then
+      act io-pressure "/proc/pressure/io full avg60=$avg for 3 minutes" 0
+      over=0
+    fi
+  done
+}
+
+run() {
+  boot_report
+  io_pressure &
+  journalctl -k -f -n 0 -o cat | while IFS= read -r line; do
+    dry=0
+    case "$line" in *"$MARK"*) dry=1 ;; esac
+    case "$line" in
+      *BTRFS*"forced readonly"* | *BTRFS*"corrupt leaf"* | *BTRFS*"write time tree block corruption"*) act readonly "$line" "$dry" ;;
+      *"Oops"* | *"BUG:"* | *"general protection fault"* | *"KFENCE"*) act oops "$line" "$dry" ;;
+      *"blocked for more than"*) act hung "$line" "$dry" ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+  run) run ;;
+  stopping)
+    [ "$(systemctl is-system-running 2>/dev/null)" = stopping ] && on_boot touch "$STATE/clean"
+    ;;
+  test)
+    case "${2:-}" in
+      readonly) msg="BTRFS info (device test): forced readonly $MARK" ;;
+      oops) msg="Oops: test only $MARK" ;;
+      hung) msg="INFO: task test:1 blocked for more than 600 seconds. $MARK" ;;
+      *) echo "usage: atlas-guard test readonly|oops|hung" >&2; exit 2 ;;
+    esac
+    echo "<4>$msg" > /dev/kmsg
+    echo "injected: $msg"
+    ;;
+  status)
+    echo "automatic reboots in the last 6 hours: $(recent "$(date +%s)") of $LIMIT"
+    [ -e "$STATE/held" ] && echo "holding: the limit was reached, nothing reboots until a person does"
+    cat "$STATE/reboots" 2>/dev/null
+    ;;
+  *) echo "usage: atlas-guard run|stopping|test <cause>|status" >&2; exit 2 ;;
+esac
