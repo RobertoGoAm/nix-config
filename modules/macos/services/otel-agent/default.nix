@@ -38,11 +38,14 @@ let
     meta.mainProgram = "otelcol-contrib";
   };
 
-  # The filesystems left out are the system's own volumes and pseudo
-  # filesystems, which are either read-only or never fill.
+  # The filesystems left out: the system's own volumes, the recovery volume and
+  # =/nix=, which share the one APFS container with =/= and would report the
+  # same fullness once each; sops's secrets and OrbStack's share, which aren't
+  # disks; and pseudo filesystems. So a Mac with one disk reports it once, as
+  # =/=.
 
   settings = {
-    receivers.hostmetrics = {
+    receivers.host_metrics = {
       collection_interval = "30s";
       scrapers = {
         cpu.metrics."system.cpu.utilization".enabled = true;
@@ -63,7 +66,13 @@ let
           };
           exclude_mount_points = {
             match_type = "regexp";
-            mount_points = [ "^/System/Volumes/(VM|Preboot|Update|xarts|iSCPreboot|Hardware)$" ];
+            mount_points = [
+              "^/System/Volumes/"
+              "^/Volumes/Recovery$"
+              "^/nix$"
+              "^/private/var/run/secrets\\.d$"
+              "/OrbStack$"
+            ];
           };
         };
       };
@@ -99,7 +108,7 @@ let
       batch = { };
     };
 
-    exporters."otlp/argos" = {
+    exporters."otlp_grpc/argos" = {
       endpoint = "argos:4317";
       tls.insecure = true;
       retry_on_failure = {
@@ -118,13 +127,13 @@ let
         metrics.level = "none";
       };
       pipelines.metrics = {
-        receivers = [ "hostmetrics" ];
+        receivers = [ "host_metrics" ];
         processors = [
           "memory_limiter"
           "resource"
           "batch"
         ];
-        exporters = [ "otlp/argos" ];
+        exporters = [ "otlp_grpc/argos" ];
       };
     };
   };

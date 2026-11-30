@@ -44,11 +44,11 @@ processors:
   batch: {}
 
 exporters:
-  otlp/tempo:
+  otlp_grpc/tempo:
     endpoint: 127.0.0.1:4417
     tls:
       insecure: true
-  prometheusremotewrite:
+  prometheus_remote_write:
     endpoint: http://127.0.0.1:9090/api/v1/write
   otlp_http/loki:
     endpoint: http://127.0.0.1:3100/otlp
@@ -66,11 +66,11 @@ service:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, attributes/denied, redaction, batch]
-      exporters: [otlp/tempo]
+      exporters: [otlp_grpc/tempo]
     metrics:
       receivers: [otlp]
       processors: [memory_limiter, attributes/denied, transform/ids-off-metrics, batch]
-      exporters: [prometheusremotewrite]
+      exporters: [prometheus_remote_write]
     logs:
       receivers: [otlp]
       processors: [memory_limiter, attributes/denied, redaction, batch]

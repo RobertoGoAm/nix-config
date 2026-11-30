@@ -222,7 +222,7 @@ in
       ExecStart = "${lib.getExe otelcol} --config=file:${
         pkgs.writeText "argos-agent.json" (
           builtins.toJSON {
-            receivers.filelog = {
+            receivers.file_log = {
               include = [ "/var/log/audit/audit.log" ];
               start_at = "end";
               storage = "file_storage";
@@ -240,7 +240,7 @@ in
                 action = "upsert";
               }
             ];
-            exporters."otlp/stack" = {
+            exporters."otlp_grpc/stack" = {
               endpoint = "127.0.0.1:4317";
               tls.insecure = true;
             };
@@ -251,9 +251,9 @@ in
                 metrics.level = "none";
               };
               pipelines.logs = {
-                receivers = [ "filelog" ];
+                receivers = [ "file_log" ];
                 processors = [ "resource" ];
-                exporters = [ "otlp/stack" ];
+                exporters = [ "otlp_grpc/stack" ];
               };
             };
           }
