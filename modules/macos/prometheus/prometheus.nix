@@ -17,6 +17,7 @@ in
     ./casks.nix
     ../services/aerospace
     ../services/warpd
+    ../services/otel-agent
   ]
 
   # Machine-local private module (kept out of the public repo). Absent...

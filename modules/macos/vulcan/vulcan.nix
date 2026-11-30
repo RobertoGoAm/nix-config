@@ -17,6 +17,7 @@ in
     ./casks.nix
     ../services/aerospace
     ../services/warpd
+    ../services/otel-agent
   ]
   ++ (
 

@@ -38,6 +38,19 @@
   lib,
   ...
 }:
+let
+  otelcol = pkgs.stdenvNoCC.mkDerivation rec {
+    pname = "otelcol-contrib";
+    version = "0.155.0";
+    src = pkgs.fetchurl {
+      url = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${version}/otelcol-contrib_${version}_linux_amd64.tar.gz";
+      hash = "sha256-Ipz93rBiHSoBG/0ciJQzVHnkY0m5Ogz7zL5lNEOj7JU=";
+    };
+    sourceRoot = ".";
+    installPhase = "install -Dm755 otelcol-contrib $out/bin/otelcol-contrib";
+    meta.mainProgram = "otelcol-contrib";
+  };
+in
 {
 
   # The Collector
@@ -54,17 +67,7 @@
 
   services.opentelemetry-collector = {
     enable = true;
-    package = pkgs.stdenvNoCC.mkDerivation rec {
-      pname = "otelcol-contrib";
-      version = "0.155.0";
-      src = pkgs.fetchurl {
-        url = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${version}/otelcol-contrib_${version}_linux_amd64.tar.gz";
-        hash = "sha256-Ipz93rBiHSoBG/0ciJQzVHnkY0m5Ogz7zL5lNEOj7JU=";
-      };
-      sourceRoot = ".";
-      installPhase = "install -Dm755 otelcol-contrib $out/bin/otelcol-contrib";
-      meta.mainProgram = "otelcol-contrib";
-    };
+    package = otelcol;
     configFile = ./stack/otelcol.yaml;
   };
 
@@ -193,6 +196,76 @@
       };
     };
   };
+
+  # argos's own agent: file reads, into Loki
+
+  # The kernel's audit system watches chosen files for reads (the rules, and
+  # which files, are in the private module, under the key =fim=); auditd writes
+  # what it sees to =/var/log/audit/audit.log=. A second, small Collector, root
+  # like the Macs' agents, tails that file and hands each record to the stack's
+  # Collector on 127.0.0.1, as =service.name= =audit= from =host.name= =argos=.
+  # Loki keeps them, and its ruler (=stack/loki-rules=) alerts through
+  # Alertmanager on any read under that key: who, which program, from which
+  # login session, is in the record.
+
+  security.audit.enable = true;
+  security.auditd.enable = true;
+
+  systemd.services.argos-agent = {
+    description = "argos's own telemetry agent (audit log to the stack)";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "auditd.service"
+      "opentelemetry-collector.service"
+    ];
+    serviceConfig = {
+      ExecStart = "${lib.getExe otelcol} --config=file:${
+        pkgs.writeText "argos-agent.json" (
+          builtins.toJSON {
+            receivers.filelog = {
+              include = [ "/var/log/audit/audit.log" ];
+              start_at = "end";
+              storage = "file_storage";
+            };
+            extensions.file_storage.directory = "/var/lib/argos-agent";
+            processors.resource.attributes = [
+              {
+                key = "host.name";
+                value = "argos";
+                action = "upsert";
+              }
+              {
+                key = "service.name";
+                value = "audit";
+                action = "upsert";
+              }
+            ];
+            exporters."otlp/stack" = {
+              endpoint = "127.0.0.1:4317";
+              tls.insecure = true;
+            };
+            service = {
+              extensions = [ "file_storage" ];
+              telemetry = {
+                logs.level = "warn";
+                metrics.level = "none";
+              };
+              pipelines.logs = {
+                receivers = [ "filelog" ];
+                processors = [ "resource" ];
+                exporters = [ "otlp/stack" ];
+              };
+            };
+          }
+        )
+      }";
+      StateDirectory = "argos-agent";
+      Restart = "always";
+      Nice = 10;
+    };
+  };
+
+  environment.etc."loki/rules/fake/files.yml".source = ./stack/loki-rules/files.yml;
 
   # Secrets
 

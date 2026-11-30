@@ -44,6 +44,17 @@ limits_config:
 frontend:
   address: 127.0.0.1
 
+# Alert rules from /etc/loki/rules/<tenant>/, sent to the stack's
+# Alertmanager like Prometheus's.
+ruler:
+  alertmanager_url: http://127.0.0.1:9093
+  enable_api: true
+  rule_path: /var/lib/loki/ruler
+  storage:
+    type: local
+    local:
+      directory: /etc/loki/rules
+
 compactor:
   working_directory: /var/lib/loki/compactor
   retention_enabled: true

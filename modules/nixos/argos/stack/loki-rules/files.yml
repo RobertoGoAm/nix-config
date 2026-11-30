@@ -1,0 +1,13 @@
+# Loki's alert rules (tenant "fake": Loki runs without auth). A read of a
+# file watched under the audit key "fim", on any host that ships its audit
+# log, alerts at once: the record says who, with what, from which session.
+groups:
+  - name: watched-files
+    rules:
+      - alert: WatchedFileRead
+        expr: sum by (host_name) (count_over_time({service_name="audit"} |= `key="fim"` [2m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A watched file was read on {{ $labels.host_name }}"
+          description: "Look at the audit records in Grafana: {service_name=\"audit\", host_name=\"{{ $labels.host_name }}\"} |= `key=\"fim\"`"
