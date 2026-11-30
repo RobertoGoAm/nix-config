@@ -7,7 +7,9 @@ After=network-online.target tailscaled.service auditd.service osqueryd.service
 
 [Service]
 # atlas doesn't take the tailnet's DNS, so argos's address comes from its
-# own Tailscale daemon, at each start.
+# own Tailscale daemon, at each start; right after boot that daemon may not
+# know argos yet, so the start waits up to two minutes for it.
+ExecStartPre=/bin/sh -c 'for i in $(seq 60); do /usr/bin/tailscale ip -4 argos >/dev/null 2>&1 && exit 0; sleep 2; done; exit 1'
 ExecStart=/bin/sh -c 'ARGOS=$(/usr/bin/tailscale ip -4 argos) && exec env ARGOS="$ARGOS" /usr/bin/otelcol-contrib --config=file:/etc/otel-agent/config.yaml'
 StateDirectory=otel-agent
 Restart=always
