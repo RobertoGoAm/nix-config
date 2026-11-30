@@ -81,6 +81,12 @@ exporters:
     endpoint: ${env:ARGOS}:4317
     tls:
       insecure: true
+    # Pinged every 30 s, a dead connection is noticed within 40 and replaced.
+    timeout: 15s
+    keepalive:
+      time: 30s
+      timeout: 10s
+      permit_without_stream: true
     retry_on_failure:
       enabled: true
       max_elapsed_time: 1h

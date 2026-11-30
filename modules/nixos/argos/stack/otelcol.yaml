@@ -5,6 +5,12 @@ receivers:
     protocols:
       grpc:
         endpoint: 0.0.0.0:4317
+        # The agents ping every 30 s to notice a dead connection (a laptop
+        # changing networks); gRPC's default would drop them for it.
+        keepalive:
+          enforcement_policy:
+            min_time: 10s
+            permit_without_stream: true
       http:
         endpoint: 0.0.0.0:4318
 

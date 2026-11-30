@@ -134,9 +134,19 @@ let
       batch = { };
     };
 
+    # A laptop changes networks under a live connection; without pings gRPC
+    # can keep sending into a dead one and nothing arrives (prometheus went
+    # silent that way). Pinged every 30 s, a dead connection is noticed within
+    # 40 and replaced.
     exporters."otlp_grpc/argos" = {
       endpoint = "argos:4317";
       tls.insecure = true;
+      timeout = "15s";
+      keepalive = {
+        time = "30s";
+        timeout = "10s";
+        permit_without_stream = true;
+      };
       retry_on_failure = {
         enabled = true;
         max_elapsed_time = "1h";
