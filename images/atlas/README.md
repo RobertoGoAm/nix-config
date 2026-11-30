@@ -128,8 +128,8 @@ btrfs writeback needed a hard reset): atlas restarts itself rather than limping 
   `system.conf.d/50-atlas-watchdog.conf`), so the board resets it within about a minute.
 - **Panic:** `kernel.panic=10` and `kernel.panic_on_oops=1` (`sysctl.d/60-atlas-panic.conf`);
   a panic reboots after 10 seconds, and its last lines survive in EFI pstore (the boot argument in
-  `bootc/kargs.d/50-atlas-pstore.toml`). The kernel has no hung-task detection, so those keys
-  apply only if a later one has it.
+  `bootc/kargs.d/50-atlas-pstore.toml`). The kernel is built without the hung-task detector, so
+  there is no hung-task panic; a stall shows as I/O pressure, which atlas-guard watches.
 - **atlas-guard** (`/usr/bin/atlas-guard`, `atlas-guard.service`, root) follows the kernel's
   messages and reboots on purpose on:
   - btrfs forced read-only or reporting corruption;
@@ -143,8 +143,13 @@ btrfs writeback needed a hard reset): atlas restarts itself rather than limping 
   atlas as it is, for a person. Back up after any automatic reboot, it says on Telegram what
   caused it.
 
-`atlas-guard status` shows the count. `sudo atlas-guard test readonly` (or `oops`, `hung`)
-injects a kernel line with the dry-run mark: the alert goes out, nothing reboots.
+`atlas-guard status` shows the count. `sudo atlas-guard test <trigger>` is a dry run: the alert
+goes out, marked as one, with the reboot count and what atlas-guard would do, and nothing reboots
+or is counted.
+- `readonly`, `oops`, `gpf`, `kfence` and `hung` inject a kernel line that the running service
+  handles.
+- `io-pressure` runs the pressure check on three simulated readings above 50.
+- `limit` shows the decision with 3 recent reboots on record (it would hold).
 
 To turn a part off:
 - the guard: `sudo systemctl disable --now atlas-guard`;

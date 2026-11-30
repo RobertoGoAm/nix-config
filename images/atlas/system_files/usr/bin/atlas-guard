@@ -4,9 +4,15 @@
 #
 #   atlas-guard run           the service (atlas-guard.service)
 #   atlas-guard stopping      its ExecStop: marks an ordinary shutdown
-#   atlas-guard test <cause>  injects a kernel line carrying the dry-run mark;
-#                             the service alerts and reboots nothing
-#                             (causes: readonly, oops, hung)
+#   atlas-guard test <cause>  a dry run of one trigger: the alert goes out
+#                             (marked as a dry run, with the reboot count and
+#                             what would happen), nothing reboots, nothing is
+#                             counted. readonly, oops, gpf, kfence and hung
+#                             inject a kernel line with the dry-run mark, which
+#                             the running service handles; io-pressure runs
+#                             the pressure check on three simulated readings
+#                             above 50; limit runs the 3-in-6-hours decision on
+#                             a temporary record of 3 recent reboots.
 #   atlas-guard status        the reboots it counts and whether it's holding
 #
 # What it reacts to, from the kernel's messages:
@@ -69,6 +75,9 @@ recent() {
 
 count() { printf '%s %s\n' "$(date +%s)" "$1" >> "$STATE/reboots"; }
 
+# reboot, or hold once LIMIT automatic reboots happened in the last WINDOW.
+decide() { if [ "$(recent "$(date +%s)")" -ge "$LIMIT" ]; then echo hold; else echo reboot; fi; }
+
 save_kernel() { dmesg -T 2>/dev/null | tail -n 200 > "$STATE/$(date +%Y%m%d-%H%M%S)-$1.log"; }
 
 # Before a reboot of its own: the kernel lines, the count, and the cause for
@@ -78,16 +87,18 @@ record() { save_kernel "$1"; count "$1"; printf '%s\n' "$1" > "$STATE/pending"; 
 mark_boot() { rm -f "$STATE/clean" "$STATE/pending" "$STATE/held"; printf '%s\n' "$1" > "$STATE/boot"; }
 
 act() {
-  local cause=$1 line=$2 dry=$3 now
+  local cause=$1 line=$2 dry=$3 now used verdict
   now=$(date +%s)
+  used=$(recent "$now")
+  verdict=$(decide)
   if [ "$dry" = 1 ]; then
-    say "atlas-guard dry run on atlas: would reboot for $cause. Kernel line: $line"
+    say "atlas-guard dry run on atlas: $cause. Automatic reboots in the last 6 hours: $used of $LIMIT, so it would $verdict. Trigger: $line"
     on_boot save_kernel "dryrun-$cause"
-    echo "atlas-guard: dry run for $cause, nothing rebooted"
+    echo "atlas-guard: dry run for $cause: $used of $LIMIT reboots used, would $verdict; nothing rebooted"
     return
   fi
   [ -e "$STATE/held" ] && return
-  if [ "$(recent "$now")" -ge "$LIMIT" ]; then
+  if [ "$verdict" = hold ]; then
     say "atlas: $cause, but it has rebooted itself $LIMIT times in 6 hours; staying up as it is, for a person. Kernel line: $line"
     on_boot touch "$STATE/held"
     return
@@ -129,15 +140,20 @@ boot_report() {
   [ -n "$cause" ] && say "atlas is back up after an automatic reboot. Cause: $cause."
 }
 
+# Every INTERVAL seconds, /proc/pressure/io's "full" avg60; three readings in
+# a row above 50 trigger. The test passes a file of simulated readings, a short
+# interval, a number of rounds and the dry-run flag.
 io_pressure() {
-  local over=0 avg
-  while sleep 60; do
-    avg=$(awk '/^full/ { for (i = 1; i <= NF; i++) if ($i ~ /^avg60=/) { sub("avg60=", "", $i); print $i } }' /proc/pressure/io)
+  local file=${1:-/proc/pressure/io} interval=${2:-60} rounds=${3:-0} dry=${4:-0} over=0 avg n=0
+  while sleep "$interval"; do
+    avg=$(awk '/^full/ { for (i = 1; i <= NF; i++) if ($i ~ /^avg60=/) { sub("avg60=", "", $i); print $i } }' "$file")
     if awk -v a="${avg:-0}" 'BEGIN { exit !(a > 50) }'; then over=$((over + 1)); else over=0; fi
     if [ "$over" -ge 3 ]; then
-      act io-pressure "/proc/pressure/io full avg60=$avg for 3 minutes" 0
+      act io-pressure "/proc/pressure/io full avg60=$avg for 3 readings in a row" "$dry"
       over=0
     fi
+    n=$((n + 1))
+    [ "$rounds" -gt 0 ] && [ "$n" -ge "$rounds" ] && break
   done
 }
 
@@ -163,9 +179,29 @@ case "${1:-}" in
   test)
     case "${2:-}" in
       readonly) msg="BTRFS info (device test): forced readonly $MARK" ;;
-      oops) msg="Oops: test only $MARK" ;;
+      oops) msg="Oops: 0000 [#1] PREEMPT SMP test only $MARK" ;;
+      gpf) msg="general protection fault, probably for non-canonical address: test only $MARK" ;;
+      kfence) msg="BUG: KFENCE: use-after-free read in test only $MARK" ;;
       hung) msg="INFO: task test:1 blocked for more than 600 seconds. $MARK" ;;
-      *) echo "usage: atlas-guard test readonly|oops|hung" >&2; exit 2 ;;
+      io-pressure)
+        sim=$(mktemp)
+        echo "full avg10=90.00 avg60=90.00 avg300=60.00 total=0" > "$sim"
+        echo "simulated /proc/pressure/io: $(cat "$sim")"
+        io_pressure "$sim" 1 3 1
+        rm -f "$sim"
+        exit 0
+        ;;
+      limit)
+        real=$STATE
+        STATE=$(mktemp -d)
+        for i in 1 2 3; do printf '%s test\n' "$(( $(date +%s) - i * 600 ))" >> "$STATE/reboots"; done
+        echo "with 3 automatic reboots in the last 6 hours: would $(decide)"
+        rm -rf "$STATE"
+        STATE=$real
+        echo "with the real record ($(recent "$(date +%s)") of $LIMIT): would $(decide)"
+        exit 0
+        ;;
+      *) echo "usage: atlas-guard test readonly|oops|gpf|kfence|hung|io-pressure|limit" >&2; exit 2 ;;
     esac
     echo "<4>$msg" > /dev/kmsg
     echo "injected: $msg"
