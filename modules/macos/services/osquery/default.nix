@@ -27,48 +27,19 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
   cfg = config.services.osquery-agent;
   osqueryd = "/opt/osquery/lib/osquery.app/Contents/MacOS/osqueryd";
-in
-{
-  options.services.osquery-agent.watchedFiles = lib.mkOption {
-    type = lib.types.listOf lib.types.str;
-    default = [ ];
-    description = "Files whose every open, write, rename and removal osquery records, with the process.";
-  };
 
-  config = {
+  # The schedule. =watched_files= reads Endpoint Security's file events every 30
+  # seconds; the rest look at the Mac's state now and then, and log what was
+  # added or removed since the last look.
 
-    # The flags: the configuration below, the database and the results under
-    # =/var=, results rotated at 25 MB with four kept (the agent has shipped them
-    # long before), Endpoint Security and its file monitoring on, events kept an
-    # hour for the next query to pick up, times in UTC.
-
-    environment.etc."osquery/osquery.flags".text = ''
-      --config_path=/etc/osquery/osquery.conf
-      --database_path=/var/osquery/osquery.db
-      --pidfile=/var/osquery/osqueryd.pidfile
-      --logger_plugin=filesystem
-      --logger_path=/var/log/osquery
-      --logger_rotate=true
-      --logger_rotate_size=26214400
-      --logger_rotate_max_files=4
-      --disable_events=false
-      --disable_endpointsecurity=false
-      --disable_endpointsecurity_fim=false
-      --events_expiry=3600
-      --host_identifier=hostname
-      --utc
-    '';
-
-    # The schedule. =watched_files= reads Endpoint Security's file events every 30
-    # seconds; the rest look at the Mac's state now and then, and log what was
-    # added or removed since the last look.
-
-    environment.etc."osquery/osquery.conf".text = builtins.toJSON {
+  conf = pkgs.writeText "osquery.conf" (
+    builtins.toJSON {
       schedule = {
         watched_files = {
           query = "SELECT time, event_type, filename, dest_filename, path, pid, parent FROM es_process_file_events;";
@@ -104,7 +75,47 @@ in
         };
       };
       file_paths.watched = cfg.watchedFiles;
-    };
+    }
+  );
+
+  # The flags: the configuration above, the database and the results under
+  # =/var=, results rotated at 25 MB with four kept (the agent has shipped them
+  # long before), Endpoint Security and its file monitoring on, opens included
+  # (osquery leaves them out unless asked: without them it sees writes, not
+  # reads), events kept an hour for the next query to pick up, times in UTC.
+
+  # The daemon reads both files from the Nix store, so a change to either
+  # changes the launchd job and nix-darwin restarts osquery with it; the copies
+  # in =/etc/osquery= are for =osqueryi= and for reading.
+
+  flags = pkgs.writeText "osquery.flags" ''
+    --config_path=${conf}
+    --database_path=/var/osquery/osquery.db
+    --pidfile=/var/osquery/osqueryd.pidfile
+    --logger_plugin=filesystem
+    --logger_path=/var/log/osquery
+    --logger_rotate=true
+    --logger_rotate_size=26214400
+    --logger_rotate_max_files=4
+    --disable_events=false
+    --disable_endpointsecurity=false
+    --disable_endpointsecurity_fim=false
+    --es_fim_enable_open_events=true
+    --events_expiry=3600
+    --host_identifier=hostname
+    --utc
+  '';
+in
+{
+  options.services.osquery-agent.watchedFiles = lib.mkOption {
+    type = lib.types.listOf lib.types.str;
+    default = [ ];
+    description = "Files whose every open, write, rename and removal osquery records, with the process.";
+  };
+
+  config = {
+    environment.etc."osquery/osquery.flags".source = flags;
+    environment.etc."osquery/osquery.conf".source = conf;
 
     system.activationScripts.preActivation.text = lib.mkAfter ''
       mkdir -p /var/osquery /var/log/osquery
@@ -114,7 +125,7 @@ in
       Label = "io.osquery.agent";
       ProgramArguments = [
         osqueryd
-        "--flagfile=/etc/osquery/osquery.flags"
+        "--flagfile=${flags}"
       ];
       RunAtLoad = true;
       KeepAlive = true;
