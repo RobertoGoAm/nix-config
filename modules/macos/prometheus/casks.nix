@@ -95,9 +95,15 @@ in
 
         # Security
 
+        # LuLu (prometheus only) asks before a program connects out for the first time,
+        # and shows which one; on vulcan, with no one at its screen, nobody would
+        # answer it. osquery is the program =services/osquery= runs.
+
         "bitwarden"
         "blockblock"
         "gpg-suite"
+        "lulu"
+        "osquery"
         "oversight"
         "ransomwhere"
 

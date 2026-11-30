@@ -122,10 +122,16 @@ and writes the document.
 
 * Security
 
+LuLu (prometheus only) asks before a program connects out for the first time,
+and shows which one; on vulcan, with no one at its screen, nobody would
+answer it. osquery is the program =services/osquery= runs.
+
 #+begin_src nix
         "bitwarden"
         "blockblock"
         "gpg-suite"
+        "lulu"
+        "osquery"
         "oversight"
         "ransomwhere"
 #+end_src

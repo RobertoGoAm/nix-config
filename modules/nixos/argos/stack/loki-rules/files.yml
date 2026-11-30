@@ -1,6 +1,8 @@
-# Loki's alert rules (tenant "fake": Loki runs without auth). A read of a
-# file watched under the audit key "fim", on any host that ships its audit
-# log, alerts at once: the record says who, with what, from which session.
+# Loki's alert rules (tenant "fake": Loki runs without auth). A watched file
+# opened alerts at once, from either feed: Linux's audit log (reads under the
+# audit key "fim") and the Macs' osquery (its watched_files query, from
+# Endpoint Security). The record says who, with what program, and when; the
+# installers that write those files when they change are left out.
 groups:
   - name: watched-files
     rules:
@@ -11,3 +13,11 @@ groups:
         annotations:
           summary: "A watched file was read on {{ $labels.host_name }}"
           description: "Look at the audit records in Grafana: {service_name=\"audit\", host_name=\"{{ $labels.host_name }}\"} |= `key=\"fim\"`"
+      - alert: WatchedFileOpened
+        expr: |
+          sum by (host_name) (count_over_time({service_name="osquery"} | json | name="watched_files" | columns_path !~ `.*/g?install$` [2m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "A watched file was opened on {{ $labels.host_name }}"
+          description: "osquery's record in Grafana: {service_name=\"osquery\", host_name=\"{{ $labels.host_name }}\"} | json | name=\"watched_files\""

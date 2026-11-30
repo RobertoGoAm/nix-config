@@ -18,6 +18,7 @@ in
     ../services/aerospace
     ../services/warpd
     ../services/otel-agent
+    ../services/osquery
   ]
 
   # Machine-local private module (kept out of the public repo). Absent...

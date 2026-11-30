@@ -2,7 +2,8 @@
 
 # An OpenTelemetry Collector on the Mac, sending its host metrics to argos's
 # Collector over the tailnet: CPU, load, memory, paging, disks, filesystems
-# and network, every 30 seconds. It replaces netdata's host collection: the
+# and network, every 30 seconds; and osquery's results (=services/osquery=),
+# as logs. It replaces netdata's host collection: the
 # metrics land in argos's Prometheus, argos's alert rules watch them for every
 # host (silent, disk, memory, load), and Alertmanager sends what fires to
 # Telegram.
@@ -20,6 +21,7 @@
 
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -78,6 +80,15 @@ let
       };
     };
 
+    # osquery's results (services/osquery), one JSON object a line, from where
+    # the agent left off, which file_storage keeps across restarts.
+    receivers.file_log = {
+      include = [ "/var/log/osquery/osqueryd.results.log" ];
+      start_at = "end";
+      storage = "file_storage";
+    };
+    extensions.file_storage.directory = "/var/lib/otel-agent";
+
     processors = {
       memory_limiter = {
         check_interval = "5s";
@@ -105,6 +116,18 @@ let
           action = "upsert";
         }
       ];
+      "resource/osquery".attributes = [
+        {
+          key = "host.name";
+          value = host;
+          action = "upsert";
+        }
+        {
+          key = "service.name";
+          value = "osquery";
+          action = "upsert";
+        }
+      ];
       batch = { };
     };
 
@@ -122,6 +145,7 @@ let
     };
 
     service = {
+      extensions = [ "file_storage" ];
       telemetry = {
         logs.level = "warn";
         metrics.level = "none";
@@ -135,12 +159,25 @@ let
         ];
         exporters = [ "otlp_grpc/argos" ];
       };
+      pipelines.logs = {
+        receivers = [ "file_log" ];
+        processors = [
+          "memory_limiter"
+          "resource/osquery"
+          "batch"
+        ];
+        exporters = [ "otlp_grpc/argos" ];
+      };
     };
   };
 
   configFile = pkgs.writeText "otel-agent.json" (builtins.toJSON settings);
 in
 {
+  system.activationScripts.preActivation.text = lib.mkAfter ''
+    mkdir -p /var/lib/otel-agent
+  '';
+
   launchd.daemons.otel-agent.serviceConfig = {
     Label = "org.opentelemetry.agent";
     ProgramArguments = [

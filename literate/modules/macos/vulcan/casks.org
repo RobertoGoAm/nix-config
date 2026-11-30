@@ -79,6 +79,7 @@ Moonlight streams games from atlas, whose Bazzite runs Sunshine as the host.
         "bitwarden"
         "blockblock"
         "gpg-suite"
+        "osquery"
         "oversight"
         "ransomwhere"
 #+end_src

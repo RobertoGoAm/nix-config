@@ -59,6 +59,7 @@ in
         "bitwarden"
         "blockblock"
         "gpg-suite"
+        "osquery"
         "oversight"
         "ransomwhere"
 
