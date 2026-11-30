@@ -98,6 +98,64 @@ fill_large() {
     "$out" >"$out.filled" && mv "$out.filled" "$out"
 }
 
+# What changed since my approval, from .mr.my_approval (the commit I approved
+# and when, which each forge's show finds): the commits since, and the
+# request's files that differ between that commit and the head, with their
+# counts. Only the request's own files: a merge or rebase of the target
+# branch would bring in everyone else's. When the approved commit isn't an
+# ancestor of the head (a rebase or a force-push), the commits are the
+# request's commits made after the approval. The approved commit is also kept
+# in the request's state, for the list to compare with the head.
+# shellcheck disable=SC2016 # jq's variables, not the shell's
+since_approval() {
+  local out=$1 sha at head rebased=false commits files
+  sha=$(jq -r '.mr.my_approval.sha // empty' "$out")
+  [ -n "$sha" ] || return 0
+  # An approval I took back myself (GitHub keeps it, dismissed) isn't one.
+  [ "$sha" = "$(state | jq -r '.withdrawn // empty')" ] && return 0
+  at=$(jq -r '.mr.my_approval.at // empty' "$out")
+  head=${new_rev:-$(jq -r '.mr.sha // empty' "$out")}
+  change_state --arg sha "$sha" --arg at "$at" '.approval = {sha: $sha, at: $at} | .withdrawn = null' >/dev/null
+  if [ "$sha" = "$head" ]; then
+    jq -c --arg sha "$sha" --arg at "$at" '.since_approval = {sha: $sha, at: $at, same: true}' "$out" >"$out.since" && mv "$out.since" "$out"
+    return 0
+  fi
+  have "$sha" || GIT_TERMINAL_PROMPT=0 timeout 30 git fetch -q --no-tags --no-write-fetch-head origin "$sha" </dev/null 2>/dev/null
+  if ! have "$sha" || ! have "$head"; then
+    jq -c --arg sha "$sha" --arg at "$at" '.since_approval = {sha: $sha, at: $at, unknown: true, reset: (.mr.approved_by_me | not)}' "$out" >"$out.since" && mv "$out.since" "$out"
+    return 0
+  fi
+  if git merge-base --is-ancestor "$sha" "$head"; then
+    commits=$(git log --no-merges --format='%h%x09%s' "$sha..$head")
+  else
+    rebased=true
+    commits=$(git log --no-merges --since="$at" --format='%h%x09%s' "${old_rev:-$sha}..$head")
+  fi
+  files=$(jq -r '.files[] | (.new_path // .old_path)' "$out" | tr '\n' '\0' |
+    xargs -0 git diff --no-ext-diff --numstat "$sha" "$head" -- 2>/dev/null)
+  jq -c --arg sha "$sha" --arg at "$at" --argjson rebased "$rebased" --arg commits "$commits" --arg files "$files" '
+    .since_approval = {
+      sha: $sha, at: $at, rebased: $rebased, reset: (.mr.approved_by_me | not),
+      commits: [$commits | split("\n")[] | select(length > 0) | split("\t") | {sha: .[0], title: (.[1:] | join("\t"))}],
+      files: [$files | split("\n")[] | select(length > 0) | split("\t") |
+        {path: .[2], add: (.[0] | tonumber? // 0), del: (.[1] | tonumber? // 0)}]}' "$out" >"$out.since" && mv "$out.since" "$out"
+}
+
+# The list's requests with the commit I last approved of each, as show
+# recorded it in the request's state, so the tab can tell one that moved since.
+# shellcheck disable=SC2016 # jq's variables, not the shell's
+with_approvals() {
+  local dir=$1 f iid sha map='{}'
+  state_file "$dir" 0
+  for f in "$state_dir"/*.json; do
+    [ -f "$f" ] || continue
+    iid=$(basename "$f" .json)
+    sha=$(jq -r '.approval.sha // empty' "$f" 2>/dev/null)
+    [ -n "$sha" ] && map=$(jq -c --arg i "$iid" --arg s "$sha" '. + {($i): $s}' <<<"$map")
+  done
+  jq -c --argjson m "$map" 'if .mrs then .mrs |= map(. + {approved_sha: $m[(.iid | tostring)]}) else . end'
+}
+
 # Adds hl_old and hl_new to each file of the show answer in $1: its sides'
 # lines, coloured with ANSI escapes, in diff order. null when there is
 # nothing worth colouring or bat fails; the tab then draws plain text. $2 is
@@ -108,6 +166,8 @@ highlight() {
   dir=$(dirname "$out")
   revisions "$out" "$@"
   fill_large "$out" "$dir"
+  state_file . "$num"
+  since_approval "$out"
   while IFS= read -r -d '' old_path && IFS= read -r -d '' path && IFS= read -r -d '' diff; do
     (
       if [ -n "$diff" ] && [ "${#diff}" -lt 400000 ] &&
@@ -122,15 +182,15 @@ highlight() {
   done < <(jq -j '.files[] | (.old_path // .new_path), "\u0000", (.new_path // .old_path), "\u0000", (if .too_large or .generated then "" else .diff end), "\u0000"' "$out")
   wait
   for ((j = 0; j < i; j++)); do cat "$dir/hl.$j"; done >"$dir/hl"
-  state_file . "$num"
   state >"$dir/state"
   jq -c --slurpfile hl "$dir/hl" --slurpfile st "$dir/state" \
     '.files |= [to_entries[] | .value + {hl_old: $hl[.key].old, hl_new: $hl[.key].new}] | .state = $st[0]' "$out"
 }
 
 # Progress on one request: the files marked read, each with a digest of its
-# diff (a push that changes the file makes another), and the place, as the
-# last screen left it. One file per request, under the repository's origin.
+# diff (a push that changes the file makes another), the place, as the last
+# screen left it, and the commit I last approved. One file per request, under
+# the repository's origin.
 state_file() {
   local origin key
   origin=$(git -C "$1" remote get-url origin 2>/dev/null) || fail "no origin remote"
@@ -141,8 +201,8 @@ state_file() {
 }
 
 state() {
-  if [ -f "$state_path" ]; then jq -c '{reads: (.reads // {}), pos: (.pos // null)}' "$state_path"
-  else echo '{"reads":{},"pos":null}'; fi
+  if [ -f "$state_path" ]; then jq -c '{reads: (.reads // {}), pos: (.pos // null), approval: (.approval // null), withdrawn: (.withdrawn // null)}' "$state_path"
+  else echo '{"reads":{},"pos":null,"approval":null,"withdrawn":null}'; fi
 }
 
 # Rewrites the state with a jq filter, atomically, and prints it.

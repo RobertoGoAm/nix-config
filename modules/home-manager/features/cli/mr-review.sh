@@ -55,7 +55,7 @@ LIST_QUERY='query($p: ID!) {
     fullPath webUrl
     mergeRequests(state: opened, first: 100, sort: UPDATED_DESC) {
       nodes {
-        iid title draft webUrl sourceBranch targetBranch updatedAt createdAt
+        iid title draft webUrl sourceBranch targetBranch updatedAt createdAt diffHeadSha
         author { username name }
         reviewers { nodes { username } }
         approved approvalsLeft approvedBy { nodes { username } }
@@ -132,7 +132,7 @@ list)
       .data.currentUser.username as $me | .data.project as $p |
       {me: $me, project: $p.fullPath, url: $p.webUrl,
        mrs: [$p.mergeRequests.nodes[] | {
-         iid: (.iid | tonumber), title, draft, url: .webUrl,
+         iid: (.iid | tonumber), title, draft, url: .webUrl, head: .diffHeadSha,
          source: .sourceBranch, target: .targetBranch,
          updated: .updatedAt, created: .createdAt,
          author: .author.username, author_name: .author.name,
@@ -145,7 +145,7 @@ list)
          threads: .resolvableDiscussionsCount,
          unresolved: (.resolvableDiscussionsCount - .resolvedDiscussionsCount),
          add: .diffStatsSummary.additions, del: .diffStatsSummary.deletions,
-         files: .diffStatsSummary.fileCount}]} end'
+         files: .diffStatsSummary.fileCount}]} end' | with_approvals .
   ;;
 
 show)
@@ -167,6 +167,11 @@ show)
   fetch threads --paginate "$base/discussions?per_page=100" &
   fetch drafts --paginate "$base/draft_notes?per_page=100" &
   fetch approvals "$base/approvals" &
+  # The commit I approved: my latest "approved this merge request" note (unless
+  # an "unapproved" of mine came after it), and the version the request was at
+  # then, whose head that was.
+  fetch notes "$base/notes?sort=desc&order_by=created_at&per_page=100" &
+  fetch versions --paginate "$base/versions?per_page=100" &
   wait
   for f in mr diffs threads; do
     [ "$(cat "$tmp/$f.code")" = 0 ] || fail "$(head -c 300 "$tmp/$f.err")"
@@ -174,14 +179,24 @@ show)
   # Older GitLab has no draft notes, and approvals can be off for a project.
   [ "$(cat "$tmp/drafts.code")" = 0 ] || echo '[]' >"$tmp/drafts"
   [ "$(cat "$tmp/approvals.code")" = 0 ] || echo '{}' >"$tmp/approvals"
+  [ "$(cat "$tmp/notes.code")" = 0 ] || echo '[]' >"$tmp/notes"
+  [ "$(cat "$tmp/versions.code")" = 0 ] || echo '[]' >"$tmp/versions"
   me=$(glab api user 2>/dev/null | jq -r '.username // empty')
   # --paginate prints one array per page: slurp and add them up.
   jq -n --arg me "$me" \
     --slurpfile mr "$tmp/mr" --slurpfile diffs "$tmp/diffs" \
     --slurpfile threads "$tmp/threads" --slurpfile drafts "$tmp/drafts" \
-    --slurpfile approvals "$tmp/approvals" '
+    --slurpfile approvals "$tmp/approvals" \
+    --slurpfile notes "$tmp/notes" --slurpfile versions "$tmp/versions" '
     def pos: {path: (.new_path // .old_path), old_path, old_line, new_line};
     $mr[0] as $m | $approvals[0] as $a |
+    ([($notes[0] // [])[] | select(.system and .author.username == $me)]) as $mine |
+    ([$mine[] | select(.body | test("^approved this merge request"))] | first) as $ap |
+    ([$mine[] | select(.body | test("^unapproved this merge request"))] | first) as $un |
+    (if $ap != null and ($un == null or $un.created_at < $ap.created_at) then
+       ([($versions | add // [])[] | select(.created_at <= $ap.created_at)] | sort_by(.created_at) | last) as $v |
+       (if $v then {sha: $v.head_commit_sha, at: $ap.created_at} else null end)
+     else null end) as $myApproval |
     {me: $me,
      mr: {iid: $m.iid, title: $m.title, description: ($m.description // ""),
           author: $m.author.username, author_name: $m.author.name,
@@ -193,7 +208,8 @@ show)
           approved: ($a.approved // false), approvals_left: ($a.approvals_left // null),
           approved_by: [($a.approved_by // [])[].user.username],
           approved_by_me: ($a.user_has_approved // false),
-          can_approve: ($a.user_can_approve // false)},
+          can_approve: ($a.user_can_approve // false),
+          my_approval: $myApproval},
      files: [($diffs | add // [])[] | {
        old_path, new_path,
        status: (if .new_file then "A" elif .deleted_file then "D" elif .renamed_file then "R" else "M" end),
@@ -261,7 +277,12 @@ resolve)
 
 approve | unapprove)
   enter "${1:?DIR}"
-  api -X POST "projects/:id/merge_requests/${2:?IID}/$cmd" 
+  api -X POST "projects/:id/merge_requests/${2:?IID}/$cmd"
+  # Taking it back myself isn't a push resetting it: forget the approval.
+  if [ "$cmd" = unapprove ]; then
+    state_file . "$2"
+    change_state '.approval = null' >/dev/null
+  fi
   jq -nc '{ok: true}'
   ;;
 

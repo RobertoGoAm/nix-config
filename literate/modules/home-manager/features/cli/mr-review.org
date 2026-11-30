@@ -28,6 +28,22 @@ comment is being written. A request merged or closed gives way to the next
 one waiting for my review, or else one I approved; with neither, the tab shows
 the requests and no files.
 
+A request that moved since I approved it says so. The commit I approved comes
+from the forge: GitHub keeps it with the review; on GitLab it is the head of
+the request's version current when my "approved this merge request" note was
+made. So approvals given in the browser count too. In the list, "re-approve"
+(in red, first among those to review) means a push reset my approval, and
+"changed since your approval" means it still stands but the head moved. The
+request itself then opens with "Since your approval": the commit I approved
+and when, whether a push reset it or a rebase came since, the commits since,
+and the request's files that changed against that commit, each a jump to its
+diff (Enter or a click); those files' headers say so too, and their read
+marks are gone, as their diffs changed. Only the request's own files count:
+a merge or rebase of the target branch would bring in everyone else's. The
+commit I approved is kept with the request's read marks, which is how the
+list knows; taking an approval back myself forgets it, so it never reads as
+reset by a push.
+
 A request that comes in, or that starts asking for my review, is announced
 once with a Herdr notification, which shows the tab when clicked, and carries
 a dot in the list until it is opened. A tab's first list only learns what is

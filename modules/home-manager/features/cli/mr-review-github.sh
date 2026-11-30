@@ -68,7 +68,7 @@ LIST_QUERY='query($o: String!, $n: String!) {
     nameWithOwner url owner { login }
     pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
       nodes {
-        number title isDraft url headRefName baseRefName updatedAt createdAt
+        number title isDraft url headRefName baseRefName updatedAt createdAt headRefOid
         author { __typename login ... on User { name } }
         reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
         reviewDecision
@@ -89,7 +89,7 @@ SHOW_QUERY='query($o: String!, $n: String!, $num: Int!) {
       reviewDecision
       commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
       latestOpinionatedReviews(first: 20) { nodes { id databaseId state author { login } } }
-      reviews(last: 50) { nodes { id state body createdAt author { login } } }
+      reviews(last: 50) { nodes { id state body createdAt submittedAt commit { oid } author { login } } }
       reviewThreads(first: 100) { nodes {
         id isResolved path line diffSide
         comments(first: 50) { nodes { id body createdAt state author { login } } }
@@ -105,7 +105,7 @@ list)
     .data.viewer.login as $me | .data.repository as $r |
     {me: $me, forge: "github", project: $r.nameWithOwner, url: $r.url,
      mrs: [$r.pullRequests.nodes[] | {
-       iid: .number, title, draft: .isDraft, url,
+       iid: .number, title, draft: .isDraft, url, head: .headRefOid,
        source: .headRefName, target: .baseRefName,
        updated: .updatedAt, created: .createdAt,
        author: (.author.login // "ghost"), author_name: (.author.name // .author.login // "ghost"),
@@ -119,7 +119,7 @@ list)
        pipeline: (.commits.nodes[0].commit.statusCheckRollup.state | ci),
        threads: (.reviewThreads.nodes | length),
        unresolved: ([.reviewThreads.nodes[] | select(.isResolved | not)] | length),
-       add: .additions, del: .deletions, files: .changedFiles}]}' <<<"$out"
+       add: .additions, del: .deletions, files: .changedFiles}]}' <<<"$out" | with_approvals .
   ;;
 
 show)
@@ -146,6 +146,9 @@ show)
              new_line: (if .diffSide == "RIGHT" then .line else null end)};
     $pr[0] as $p | $graph[0].data.viewer.login as $me | $graph[0].data.repository.pullRequest as $g |
     ([$g.reviews.nodes[] | select(.state == "PENDING")][0]) as $pending |
+    # The commit I approved: my latest approving review, or the one a push
+    # dismissed (GitHub marks a stale approval DISMISSED).
+    ([$g.reviews.nodes[] | select(.author.login == $me and (.state == "APPROVED" or .state == "DISMISSED"))] | last) as $ap |
     {me: $me, forge: "github",
      mr: {iid: $p.number, title: $p.title, description: ($p.body // ""),
           author: $p.user.login, author_name: $p.user.login,
@@ -158,7 +161,8 @@ show)
           approvals_left: (if $g.reviewDecision == "REVIEW_REQUIRED" then 1 else null end),
           approved_by: [$g.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED") | .author.login],
           approved_by_me: ([$g.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED") | .author.login] | index($me) != null),
-          can_approve: ($p.user.login != $me)},
+          can_approve: ($p.user.login != $me),
+          my_approval: (if $ap then {sha: $ap.commit.oid, at: ($ap.submittedAt // $ap.createdAt)} else null end)},
      files: [($files | add // [])[] | {
        old_path: (.previous_filename // .filename), new_path: .filename,
        status: (if .status == "added" then "A" elif .status == "removed" then "D" elif .status == "renamed" then "R" else "M" end),
@@ -278,6 +282,8 @@ approve)
     # shellcheck disable=SC2016
     ql -f query='mutation($pr: ID!) { addPullRequestReview(input: {pullRequestId: $pr, event: APPROVE}) { pullRequestReview { id } } }' -f pr="$pr"
   fi
+  state_file . "$2"
+  change_state '.withdrawn = null' >/dev/null
   jq -nc '{ok: true}'
   ;;
 
@@ -289,6 +295,11 @@ unapprove)
   id=$(jq -r '.data.viewer.login as $me | [.data.repository.pullRequest.latestOpinionatedReviews.nodes[] | select(.state == "APPROVED" and .author.login == $me)][0].databaseId // empty' <<<"$out")
   [ -n "$id" ] || fail "no approval of mine to take back"
   rest -X PUT "repos/$owner/$name/pulls/$num/reviews/$id/dismissals" -f message="Approval withdrawn" -f event=DISMISS
+  # GitHub leaves it DISMISSED, as a push would: remember it was taken back.
+  sha=$(rest "repos/$owner/$name/pulls/$num/reviews/$id" | jq -r '.commit_id // empty')
+  state_file . "$num"
+  # shellcheck disable=SC2016 # jq's variable, not the shell's
+  change_state --arg s "$sha" '.approval = null | .withdrawn = $s' >/dev/null
   jq -nc '{ok: true}'
   ;;
 

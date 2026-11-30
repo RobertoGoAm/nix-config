@@ -25,6 +25,9 @@ const untab = (text) => {
   return out + text.slice(from);
 };
 
+/** A request whose head moved since the commit I last approved (as show recorded it). */
+const movedSinceApproval = (m) => Boolean(m.approved_sha && m.head && m.approved_sha !== m.head);
+
 const age = (when) => {
   const t = Date.parse(when ?? "");
   if (!Number.isFinite(t)) return "";
@@ -545,6 +548,10 @@ export default class Mrs extends View {
   /** Reviewed puts the ones approved here first, the latest on top. */
   groupItems(g) {
     const items = (this.list?.mrs ?? []).filter(g.test);
+    if (g.id === "review") {
+      const again = (m) => (movedSinceApproval(m) && !m.approved_by_me ? 0 : 1);
+      return items.map((m, k) => ({ m, k })).sort((a, b) => again(a.m) - again(b.m) || a.k - b.k).map((x) => x.m);
+    }
     if (g.id !== "reviewed") return items;
     const at = (m) => this.approvedAt[m.iid] ?? 0;
     return items.map((m, k) => ({ m, k })).sort((a, b) => at(b.m) - at(a.m) || a.k - b.k).map((x) => x.m);
@@ -629,6 +636,25 @@ export default class Mrs extends View {
       for (const md of description) push({ kind: "md", ...md });
       push({ kind: "gap" });
     }
+    // What changed since my approval, when the head moved since: the commit I
+    // approved and when, whether a push reset it, the commits since and the
+    // request's files they changed, each one a jump to its diff (Enter).
+    const sa = d.since_approval;
+    const sinceFiles = new Set((sa?.files ?? []).map((f) => f.path));
+    if (sa && !sa.same) {
+      push({ kind: "title", text: sa.reset ? "Since your approval · a push reset it: a approves again" : "Since your approval · it still stands" });
+      push({ kind: "text", text: `You approved ${sa.sha.slice(0, 8)}${sa.at ? `, ${age(sa.at)} ago` : ""}.${sa.rebased ? " The branch was rebased since: these are the commits made after your approval, and the files' changes against it." : ""}` });
+      if (sa.unknown) push({ kind: "text", text: "That commit can't be fetched any more: o opens the request in the browser to compare." });
+      const commits = sa.commits ?? [];
+      for (const c of commits.slice(0, 15)) push({ kind: "text", text: `${c.sha}  ${c.title}` });
+      if (commits.length > 15) push({ kind: "text", text: `… and ${commits.length - 15} more commits` });
+      for (const f of sa.files ?? []) {
+        const fi = d.files.findIndex((x) => (x.new_path ?? x.old_path) === f.path);
+        push({ kind: "since", file: fi >= 0 ? fi : null, path: f.path, add: f.add, del: f.del });
+      }
+      if (!(sa.files ?? []).length && !sa.unknown) push({ kind: "text", text: "None of the request's files changed: the push only touched history (a rebase or merge of the target)." });
+      push({ kind: "gap" });
+    }
     let longest = 0;
     const width = Math.max(20, cols - 4);
     this.stats = [];
@@ -638,7 +664,7 @@ export default class Mrs extends View {
       const del = f.too_large && f.del != null ? f.del : parsed.filter((r) => r.sign === "-").length;
       this.stats[fi] = { add, del };
       const read = this.reads[f.new_path] === digest(f.diff ?? "");
-      push({ kind: "file", file: fi, status: f.status, path: f.new_path, from: f.status === "R" ? f.old_path : null, add, del, read });
+      push({ kind: "file", file: fi, status: f.status, path: f.new_path, from: f.status === "R" ? f.old_path : null, add, del, read, since: sinceFiles.has(f.new_path) && !(sa?.same) });
       if (read) {
         const here = (at) => at && (at.path === f.new_path || at.old_path === f.old_path);
         for (const th of threads) if (here(th.at)) placed.add(th.id);
@@ -1177,6 +1203,7 @@ export default class Mrs extends View {
     else if (k === "ctrl-u") this.pageBy(-1);
     else if (k === "G") this.go(this.rows.length - 1);
     else if (k === "v" || k === "V") this.visual = this.visual == null ? this.cur : null;
+    else if (k === "enter" && this.row()?.kind === "since" && this.row().file != null) this.showFile(this.row().file);
     else if (k === "c") this.startComment(cx);
     else if (k === "C") this.startComment(cx, true);
     else if (k === "r") this.startReply(cx);
@@ -1201,7 +1228,10 @@ export default class Mrs extends View {
     const pipe = pipelineMark(t, m.pipeline);
     const current = m.iid === this.iid;
     const picked = this.side === "list" && i === this.pick;
-    const approval = m.approved ? { text: "approved", color: t.done } : m.approvals_left ? { text: `${m.approvals_left} to approve`, color: t.dim } : null;
+    const moved = movedSinceApproval(m);
+    const approval = moved && !m.approved_by_me ? { text: "re-approve", color: t.blocked }
+      : moved ? { text: "changed since your approval", color: t.working }
+      : m.approved ? { text: "approved", color: t.done } : m.approvals_left ? { text: `${m.approvals_left} to approve`, color: t.dim } : null;
     return v_flex().id(`mr-${m.iid}`).px(10).py(6).gap(2).rounded(7).cursor_pointer().flex_none()
       .when(current, (el) => el.bg(t.selected))
       .when(picked, (el) => el.border_1().border_color(t.accent))
@@ -1299,6 +1329,10 @@ export default class Mrs extends View {
     const drafts = d.drafts?.length ?? 0;
     const open = (d.threads ?? []).filter((x) => x.resolvable && !x.resolved).length;
     const chip = (text, color) => div().flex_none().px(6).py(1).rounded(4).border_1().border_color(t.border).text_size(11).text_color(color ?? t.dim).child(text);
+    const sa = d.since_approval;
+    const n = sa?.commits?.length ?? 0;
+    const since = !sa || sa.same ? null
+      : { text: `${sa.reset ? "re-approve · " : ""}${sa.unknown ? "changed" : `${n} commit${n === 1 ? "" : "s"}`} since your approval`, color: sa.reset ? t.blocked : t.working };
     return v_flex().flex_none().px(14).py(8).gap(4).border_b(1).border_color(t.border)
       .child(h_flex().gap(8).items_center().min_w(0)
         .child(div().flex_none().text_color(t.dim).child(this.ref(mr.iid)))
@@ -1311,6 +1345,7 @@ export default class Mrs extends View {
         .child(mr.approved_by_me ? chip("you approved", t.done)
           : mr.approved ? chip(`approved${mr.approved_by.length ? ` by ${mr.approved_by.join(", ")}` : ""}`, t.done)
           : chip(mr.approvals_left ? `${mr.approvals_left} approval${mr.approvals_left === 1 ? "" : "s"} to go` : "not approved"))
+        .when(Boolean(since), (el) => el.child(chip(since.text, since.color)))
         .when(open > 0, (el) => el.child(chip(`${open} open thread${open === 1 ? "" : "s"}`, t.working)))
         .when(drafts > 0, (el) => el.child(chip(`${drafts} draft${drafts === 1 ? "" : "s"} · S publishes`, t.accent)))
         .when(d.files.length > 0, (el) => el.child(chip(`${this.readCount()}/${d.files.length} files · ${this.readPercent()}% read`, this.readCount() === d.files.length ? t.done : t.dim))));
@@ -1330,9 +1365,18 @@ export default class Mrs extends View {
       return base.bg(selected ? t.accent + "26" : t.raised).px(10).gap(8)
         .child(div().w(12).flex_none().text_color(color).child(r.status))
         .child(div().min_w(0).truncate().font_semibold().when(Boolean(r.read), (el) => el.text_color(t.dim)).child(r.from ? `${r.from} → ${r.path}` : r.path))
+        .when(Boolean(r.since), (el) => el.child(div().flex_none().text_color(t.working).child("changed since your approval")))
         .when(Boolean(r.read), (el) => el.child(div().flex_none().text_color(t.done).child("✓ read · m to unfold")))
         .child(div().flex_none().text_color(t.ansi2).child(`+${r.add}`))
         .child(div().flex_none().text_color(t.ansi1).child(`−${r.del}`));
+    }
+    if (r.kind === "since") {
+      return base.px(12).gap(8)
+        .child(div().flex_none().text_color(t.working).child("↳"))
+        .child(div().min_w(0).truncate().child(r.path))
+        .child(div().flex_none().text_color(t.ansi2).child(`+${r.add}`))
+        .child(div().flex_none().text_color(t.ansi1).child(`−${r.del}`))
+        .when(at && r.file != null, (el) => el.child(div().flex_none().text_color(t.dim).child("Enter opens")));
     }
     if (r.kind === "hunk") return base.px(10).text_color(t.dim).bg(t.raised + "80").child(div().truncate().child(r.text));
     if (r.kind === "title") return base.px(10).font_semibold().text_color(t.muted).child(r.text);
@@ -1448,7 +1492,14 @@ export default class Mrs extends View {
         .when(Boolean(d), (el) => el
           .child(v_virtual_list("mrs-diff", this.rows.length, rowHeight(size), (i) => String(i),
             (range) => this.rows.slice(range.start, range.end).map((r, k) => this.diffRow(r, range.start + k, t, size))).track_scroll(this.scroll).w_full().h(this.height || 0)
-            .on_item_click((key, cx) => { this.side = "diff"; this.go(Number(key)); this.handle.focus(); cx.notify(); }))
+            .on_item_click((key, cx) => {
+              this.side = "diff";
+              const r = this.rows[Number(key)];
+              if (r?.kind === "since" && r.file != null) this.showFile(r.file);
+              else this.go(Number(key));
+              this.handle.focus();
+              cx.notify();
+            }))
           .child(Scrollbar.vertical("mrs-diff").viewport_from_layout().absolute().inset_0())))
       .when(Boolean(this.editing), (el) => el.child(v_flex().flex_none().p(10).gap(6).border_t(1).border_color(t.border).bg(t.raised)
         .child(h_flex().gap(8).text_size(11)
