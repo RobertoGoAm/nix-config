@@ -162,6 +162,9 @@ in
   #   folder for it read as one. Groups and rows follow the sidebar's order of
   #   spaces and tabs, and a row in a space named otherwise than its project (a
   #   worktree) starts with that space's name.
+  # - "Most recent first" lists agents by when each last changed state, newest
+  #   on top, without sections: each row names its space and shows its state, as
+  #   under priority. Pinned agents stay above, as in the other sorts.
   # - A macOS notification when an agent starts needing you, or finishes while
   #   you aren't looking at it. Herdr itself only draws a note inside its window
   #   and plays a sound, which a hidden window or another space never shows. The

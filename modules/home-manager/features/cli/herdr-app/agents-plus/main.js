@@ -135,6 +135,7 @@ const projectOf = (space, name) => {
 const SORTS = [
   { id: "priority", label: "Priority", icon: "clock" },
   { id: "grouped", label: "Grouped by space", icon: "layers" },
+  { id: "recent", label: "Most recent first", icon: "timer" },
 ];
 const sortOf = () => SORTS.find((s) => s.id === shared("agents.sort")) ?? SORTS[0];
 const SECTION = { 4: "Needs you", 3: "Done", 2: "Working", 1: "Idle" };
@@ -868,9 +869,14 @@ export default class Agents extends View {
     const tabCounts = new Map();
     for (const a of list) tabCounts.set(a.tab, (tabCounts.get(a.tab) ?? 0) + 1);
     const byPriority = sort.id === "priority";
+    // Most recent first: by when each last changed state, newest on top, with
+    // no sections; each row says its space and its state, as under priority.
+    const byRecent = sort.id === "recent";
+    const flat = byPriority || byRecent;
     const urgency = new Map(list.map((a) => [a.address, Math.max(this.rank(a), ...this.tree(all, a.address).map((s) => RANK[kidStatus(s.t, this.listed)] ?? 0))]));
     const rankOf = (a) => urgency.get(a.address);
     if (byPriority) list = [...list].sort((x, y) => rankOf(y) - rankOf(x) || this.since(y) - this.since(x) || y.seq - x.seq);
+    else if (byRecent) list = [...list].sort((x, y) => this.since(y) - this.since(x) || y.seq - x.seq);
     else {
       const order = new Map(spaces().map((s, i) => [s.id, i]));
       const tabOrder = new Map(spaces().flatMap((s) => s.tabs.map((tab, i) => [tab.id, i])));
@@ -888,7 +894,7 @@ export default class Agents extends View {
       const subs = collapsed ? [] : this.tree(all, a.address);
       const r = row(a, i, subs);
       if (this.folded.has(a.address)) return [r];
-      return [r, ...subs.map((s) => this.subRow(t, s, shown, byPriority))];
+      return [r, ...subs.map((s) => this.subRow(t, s, shown, flat))];
     };
 
     // The fold chevron; folded, the count too, colored by the most urgent one.
@@ -1025,8 +1031,8 @@ export default class Agents extends View {
         .child(svg("mods/workspace-chrome/archive.svg").size(13));
       // Under a project header the project goes without saying, and so does a
       // space named after it; an automatic tab number says nothing.
-      // Without a header above (priority, pinned) the row names its space.
-      const full = byPriority || isPinned;
+      // Without a header above (priority, most recent, pinned) the row names its space.
+      const full = flat || isPinned;
       const own = more ?? (/^\d+$/.test(label(a)) ? a.program?.name || label(a) : label(a));
       const other = a.space_name && a.space_name !== projectOf(a.space, a.space_name).split("\u0000")[1] ? a.space_name : null;
       const name = full ? a.space_name || label(a) : other ? `${other} \u00b7 ${own}` : own;
@@ -1063,7 +1069,7 @@ export default class Agents extends View {
         .when(Boolean(this.prPill(t, a)), el => el.child(this.prPill(t, a)))
         .when(this.hovered === a.address, el => a.paused ? el.child(forget) : el.when(Boolean(pauseBtn), el => el.child(pauseBtn)).child(hide).child(pin))
         .when(this.hovered !== a.address && Boolean(when), el => el.child(div().flex_none().text_size(11).text_color(t.dim).child(duration(now - when))))
-        .child(this.status(t, a, byPriority && !isPinned));
+        .child(this.status(t, a, flat && !isPinned));
     };
 
     // Groups in list order: projects (grouped) or priority sections. The list
@@ -1106,7 +1112,9 @@ export default class Agents extends View {
     const shut = sectionFolded();
     const rows = shut ? [] : collapsed
       ? list.flatMap(withKids)
-      : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
+      : byRecent
+        ? [...groups.filter((g) => g.id === "pinned").flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]), ...rest.flatMap(withKids)]
+        : groups.flatMap((g) => [header(g), ...(this.folded.has(g.id) ? [] : g.members.flatMap(withKids))]);
 
     return v_flex()
       .size_full()
