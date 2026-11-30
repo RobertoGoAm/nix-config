@@ -160,7 +160,10 @@ io_pressure() {
 run() {
   boot_report
   io_pressure &
-  journalctl -k -f -n 0 -o cat | while IFS= read -r line; do
+  # The whole line, the sender's name included: a line written into the
+  # kernel's log by a program (atlas-guard test) is filed under its first
+  # word ("Oops:" becomes the sender), which -o cat would drop.
+  journalctl -k -f -n 0 -o short-iso | while IFS= read -r line; do
     dry=0
     case "$line" in *"$MARK"*) dry=1 ;; esac
     case "$line" in
