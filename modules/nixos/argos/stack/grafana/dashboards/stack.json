@@ -183,8 +183,26 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (__name__) (rate({__name__=~\"otelcol_receiver_accepted_(spans|metric_points|log_records)(_total)?\"}[5m]))",
-          "legendFormat": "{{__name__}}",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_accepted_spans(_total)?\"}[5m]))",
+          "legendFormat": "spans",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_accepted_metric_points(_total)?\"}[5m]))",
+          "legendFormat": "metric_points",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_accepted_log_records(_total)?\"}[5m]))",
+          "legendFormat": "log_records",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -215,8 +233,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (__name__) (rate({__name__=~\"otelcol_receiver_refused_(spans|metric_points|log_records)(_total)?\"}[5m]))",
-          "legendFormat": "refused {{__name__}}",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_refused_spans(_total)?\"}[5m]))",
+          "legendFormat": "refused spans",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -224,8 +242,44 @@
         },
         {
           "refId": "B",
-          "expr": "sum by (__name__, exporter) (rate({__name__=~\"otelcol_exporter_send_failed_(spans|metric_points|log_records)(_total)?\"}[5m]))",
-          "legendFormat": "failed {{exporter}}",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_refused_metric_points(_total)?\"}[5m]))",
+          "legendFormat": "refused metric_points",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "C",
+          "expr": "sum (rate({__name__=~\"otelcol_receiver_refused_log_records(_total)?\"}[5m]))",
+          "legendFormat": "refused log_records",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "D",
+          "expr": "sum by (exporter) (rate({__name__=~\"otelcol_exporter_send_failed_spans(_total)?\"}[5m]))",
+          "legendFormat": "failed spans {{exporter}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "E",
+          "expr": "sum by (exporter) (rate({__name__=~\"otelcol_exporter_send_failed_metric_points(_total)?\"}[5m]))",
+          "legendFormat": "failed metric_points {{exporter}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "refId": "F",
+          "expr": "sum by (exporter) (rate({__name__=~\"otelcol_exporter_send_failed_log_records(_total)?\"}[5m]))",
+          "legendFormat": "failed log_records {{exporter}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
