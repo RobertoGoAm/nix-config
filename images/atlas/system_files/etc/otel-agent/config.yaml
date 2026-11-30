@@ -1,0 +1,110 @@
+# atlas's telemetry agent: its host metrics, its audit log and osquery's
+# results, to argos's Collector over the tailnet. argos's rules alert on
+# them (a silent host, disk, memory, load, the CPU above 90 °C, a failed
+# unit, a watched file read) and send what fires to Telegram. Replaces netdata.
+receivers:
+  host_metrics:
+    collection_interval: 30s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization: {enabled: true}
+      load: {}
+      memory:
+        metrics:
+          system.memory.utilization: {enabled: true}
+      paging: {}
+      disk: {}
+      network: {}
+      processes: {}
+      # One encrypted btrfs volume, seen through several mounts; /var is
+      # where it shows. The root is the image, read-only and always full.
+      filesystem:
+        include_mount_points:
+          match_type: strict
+          mount_points: [/var, /boot, /boot/efi]
+        metrics:
+          system.filesystem.utilization: {enabled: true}
+
+  # The sensors' temperatures, from atlas-temps.service (node exporter, hwmon only).
+  prometheus/temps:
+    config:
+      scrape_configs:
+        - job_name: temps
+          scrape_interval: 30s
+          static_configs:
+            - targets: [127.0.0.1:9101]
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: node_hwmon_(temp_celsius|chip_names)
+              action: keep
+
+  # Reads of the files the audit rules watch, under the key "fim".
+  file_log/audit:
+    include: [/var/log/audit/audit.log]
+    start_at: end
+    storage: file_storage
+
+  file_log/osquery:
+    include: [/var/log/osquery/osqueryd.results.log]
+    start_at: end
+    storage: file_storage
+
+extensions:
+  file_storage:
+    directory: /var/lib/otel-agent
+    create_directory: true
+
+processors:
+  memory_limiter:
+    check_interval: 5s
+    limit_mib: 200
+  resource/host:
+    attributes:
+      - {key: host.name, value: atlas, action: upsert}
+      - {key: service.name, value: host-agent, action: upsert}
+      - {key: service.instance.id, value: atlas, action: upsert}
+      - {key: os.type, value: linux, action: upsert}
+  resource/audit:
+    attributes:
+      - {key: host.name, value: atlas, action: upsert}
+      - {key: service.name, value: audit, action: upsert}
+  resource/osquery:
+    attributes:
+      - {key: host.name, value: atlas, action: upsert}
+      - {key: service.name, value: osquery, action: upsert}
+  batch: {}
+
+exporters:
+  otlp_grpc/argos:
+    # Set by otel-agent.service from Tailscale: atlas doesn't use its DNS.
+    endpoint: ${env:ARGOS}:4317
+    tls:
+      insecure: true
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 1h
+    sending_queue:
+      enabled: true
+      queue_size: 2000
+
+service:
+  extensions: [file_storage]
+  telemetry:
+    logs:
+      level: warn
+    metrics:
+      level: none
+  pipelines:
+    metrics:
+      receivers: [host_metrics, prometheus/temps]
+      processors: [memory_limiter, resource/host, batch]
+      exporters: [otlp_grpc/argos]
+    logs/audit:
+      receivers: [file_log/audit]
+      processors: [memory_limiter, resource/audit, batch]
+      exporters: [otlp_grpc/argos]
+    logs/osquery:
+      receivers: [file_log/osquery]
+      processors: [memory_limiter, resource/osquery, batch]
+      exporters: [otlp_grpc/argos]

@@ -1,0 +1,13 @@
+# Node exporter with only its hardware-sensor collector, on localhost: the
+# temperatures for otel-agent to send to argos.
+[Unit]
+Description=Hardware temperatures for the telemetry agent
+
+[Service]
+ExecStart=/usr/bin/node_exporter --web.listen-address=127.0.0.1:9101 --collector.disable-defaults --collector.hwmon
+DynamicUser=yes
+Restart=always
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

@@ -227,7 +227,10 @@ in
               start_at = "end";
               storage = "file_storage";
             };
-            extensions.file_storage.directory = "/var/lib/argos-agent";
+            extensions.file_storage = {
+              directory = "/var/lib/argos-agent";
+              create_directory = true;
+            };
             processors.resource.attributes = [
               {
                 key = "host.name";

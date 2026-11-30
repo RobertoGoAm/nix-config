@@ -186,45 +186,6 @@ without atlas's key.
   '';
 #+end_src
 
-* Netdata's Telegram bot
-
-atlas's netdata, a podman service from the image, sends its alerts with
-atlas's own Telegram bot. The bot's token and the chat ID are the
-=netdata_telegram= secret, which activation writes to
-=/etc/netdata/telegram.env= for the container's netdata user (201), only when
-it differs. The file is root's, so what was written is remembered as a digest
-in =~/.local/state/atlas/netdata-telegram.sha256=, and sudo is only needed when
-the secret changes; a switch with no sudo at hand (=nix-build-all= runs it
-unattended) then warns and goes on, and the next one from a terminal with
-=sudo -v= done writes it. Until the secret exists, nothing happens.
-
-#+begin_src nix
-  home.activation.atlasNetdataTelegram = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    key="$HOME/.config/sops/age/atlas.txt"
-    secrets="$HOME/.config/nix-secrets/atlas-secrets.yaml"
-    target=/etc/netdata/telegram.env
-    written="$HOME/.local/state/atlas/netdata-telegram.sha256"
-    if [ -f "$key" ] && [ -d /etc/netdata ] && grep -q '^netdata_telegram:' "$secrets" 2>/dev/null; then
-      new=$(umask 077; mktemp)
-      if SOPS_AGE_KEY_FILE="$key" ${pkgs.sops}/bin/sops -d --extract '["netdata_telegram"]' "$secrets" > "$new" 2>/dev/null; then
-        sum=$(sha256sum < "$new" | cut -d' ' -f1)
-        if [ "$sum" != "$(cat "$written" 2>/dev/null)" ]; then
-          if /usr/bin/sudo -n true 2>/dev/null; then
-            run /usr/bin/sudo -n install -m 0440 -o root -g 201 "$new" "$target"
-            run mkdir -p "$(dirname "$written")"
-            [ -n "''${DRY_RUN:-}" ] || printf '%s\n' "$sum" > "$written"
-          else
-            warnEcho "atlas: netdata's telegram.env needs writing; switch again after sudo -v"
-          fi
-        fi
-      else
-        warnEcho "atlas: couldn't decrypt netdata_telegram"
-      fi
-      rm -f "$new"
-    fi
-  '';
-#+end_src
-
 * CI's runners are watched
 
 Every 3 minutes a user timer runs =make -C ~/singularity runners-check=,
@@ -235,8 +196,7 @@ more when the check passes again. A message Telegram didn't take is sent again
 at the next failure.
 
 The bot's token and the chat ID are the same =netdata_telegram= secret as
-netdata's, decrypted at activation into a copy only this user reads; netdata's
-copy in =/etc/netdata= is for the container's user alone.
+argos's alerts use, decrypted at activation into a copy only this user reads.
 
 #+begin_src nix
   home.activation.atlasAlertsTelegram = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

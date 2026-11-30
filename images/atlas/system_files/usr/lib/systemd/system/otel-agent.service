@@ -1,0 +1,21 @@
+# atlas's telemetry agent (/etc/otel-agent/config.yaml). Root, to read the
+# audit log and every filesystem; it yields to CI and is killed first.
+[Unit]
+Description=OpenTelemetry Collector agent, to argos
+Wants=network-online.target
+After=network-online.target tailscaled.service auditd.service osqueryd.service
+
+[Service]
+# atlas doesn't take the tailnet's DNS, so argos's address comes from its
+# own Tailscale daemon, at each start.
+ExecStart=/bin/sh -c 'ARGOS=$(/usr/bin/tailscale ip -4 argos) && exec env ARGOS="$ARGOS" /usr/bin/otelcol-contrib --config=file:/etc/otel-agent/config.yaml'
+StateDirectory=otel-agent
+Restart=always
+RestartSec=10
+Nice=10
+CPUWeight=20
+OOMScoreAdjust=500
+MemoryMax=400M
+
+[Install]
+WantedBy=multi-user.target

@@ -87,7 +87,10 @@ let
       start_at = "end";
       storage = "file_storage";
     };
-    extensions.file_storage.directory = "/var/lib/otel-agent";
+    extensions.file_storage = {
+      directory = "/var/lib/otel-agent";
+      create_directory = true;
+    };
 
     processors = {
       memory_limiter = {

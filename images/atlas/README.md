@@ -96,19 +96,28 @@ The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game do
 
 ## Monitoring
 
-Netdata runs as a podman service (`netdata.service`, from `/etc/containers/systemd/netdata.container`),
-apart from Docker and the runner stack. It keeps its history on atlas, and its dashboard listens on
-localhost only:
+atlas is watched from argos, the observability VPS (nix-config's `modules/nixos/argos`), so its
+history and its alerts survive atlas itself. Three services do it, all in the image:
 
-```bash
-ssh -L 19999:localhost:19999 atlas    # then open http://localhost:19999
-```
+- `otel-agent.service`: the OpenTelemetry Collector (the project's release, pinned in `build.sh`),
+  with `/etc/otel-agent/config.yaml`. Every 30 seconds it sends the host's CPU, load, memory,
+  paging, processes, disks, `/var`'s fullness (where Docker keeps the runners' caches) and network
+  to argos over the tailnet, with the temperatures; and it ships the audit log and osquery's
+  results as logs.
+- `atlas-temps.service`: node exporter with only its sensor collector, on 127.0.0.1:9101, for the
+  temperatures the Collector can't read.
+- `osqueryd.service`: osquery (`/etc/osquery`), which logs what changed in logins, listening
+  ports, failed units, SSH keys, crontabs, kernel modules, users and setuid programs.
 
-Alerts go to Telegram through atlas's own bot: the stock ones for RAM, swap, load and disk space
-(`/var` included, where Docker keeps the runners' caches), and a warning when the CPU has averaged
-more than 90 °C for 5 minutes (`/etc/netdata/health.d/atlas.conf`). The bot's token and the chat
-ID come from the `netdata_telegram` secret, which home-manager writes to
-`/etc/netdata/telegram.env`.
+The audit rules for watched files come from the private side of the configuration. argos alerts on
+Telegram, through the same bot as before:
+- atlas silent for 5 minutes;
+- a filesystem above 85%, memory above 95% for 15 minutes, load above 2.5 times the cores for 30;
+- the CPU averaging more than 90 °C for 5 minutes (the 9950X3D's limit is 95 °C);
+- a systemd unit that failed;
+- a watched file read.
+
+The dashboards are on argos's Grafana, `argos: hosts` among them.
 
 ## When the graphics card arrives
 

@@ -21,3 +21,15 @@ groups:
         annotations:
           summary: "A watched file was opened on {{ $labels.host_name }}"
           description: "osquery's record in Grafana: {service_name=\"osquery\", host_name=\"{{ $labels.host_name }}\"} | json | name=\"watched_files\""
+
+  # From osquery on Linux hosts (atlas): a systemd unit that entered the
+  # failed state, as its failed_units query logs it.
+  - name: units
+    rules:
+      - alert: UnitFailed
+        expr: |
+          sum by (host_name, columns_id) (count_over_time({service_name="osquery"} | json | name="failed_units" | action="added" [5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.columns_id }} failed on {{ $labels.host_name }}"

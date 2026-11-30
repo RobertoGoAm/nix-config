@@ -30,6 +30,36 @@ fi
 # keyd, copied in from its own build stage (Containerfile); its config is home-manager's
 systemctl enable keyd.service
 
+# The OpenTelemetry Collector, atlas's telemetry agent (/etc/otel-agent, otel-agent.service): the
+# project's own release, pinned by the checksum its release publishes; nixpkgs' build of this
+# version doesn't compile, and argos and the Macs run the same release.
+OTELCOL_VERSION=0.155.0
+OTELCOL_SHA256=229cfddeb0621d2a011bfd1c8894335479e46349b93a0cfbccbe653443a3ec95
+curl -fsSL -o /tmp/otelcol.tar.gz \
+  "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/v${OTELCOL_VERSION}/otelcol-contrib_${OTELCOL_VERSION}_linux_amd64.tar.gz"
+echo "${OTELCOL_SHA256}  /tmp/otelcol.tar.gz" | sha256sum -c -
+tar -xzf /tmp/otelcol.tar.gz -C /tmp otelcol-contrib
+install -m 0755 /tmp/otelcol-contrib /usr/bin/otelcol-contrib
+
+# osquery, the record of logins, listening ports, failed units, keys and crontabs
+# (/etc/osquery), shipped by the agent: the project's RPM, pinned by its release's checksum. It
+# installs under /opt, which on the running system is /var/opt, where an update never reaches, so
+# the program moves into /usr and tmpfiles.d/osquery.conf links it back.
+OSQUERY_VERSION=5.24.1
+OSQUERY_SHA256=e0ba6a45327a5abdfa42b4ae9f37637af5c4006d588061940668358f80d59244
+curl -fsSL -o /tmp/osquery.rpm \
+  "https://github.com/osquery/osquery/releases/download/${OSQUERY_VERSION}/osquery-${OSQUERY_VERSION}-1.linux.x86_64.rpm"
+echo "${OSQUERY_SHA256}  /tmp/osquery.rpm" | sha256sum -c -
+dnf5 install -y /tmp/osquery.rpm
+mv "$(readlink -f /opt/osquery)" /usr/lib/osquery
+
+# Node exporter, only for the temperatures the agent can't read (atlas-temps.service): the CPU's,
+# for argos's 90 °C alert, and the GPU's, the disks' and the memory's beside it. Its own units are
+# left off.
+dnf5 install -y node-exporter
+
 # System files: atlas-setup, the one-time steps a running system needs, and SSH by key only
 cp -a /ctx/system_files/. /
 chmod 0755 /usr/bin/atlas-setup
+
+systemctl enable otel-agent.service osqueryd.service atlas-temps.service

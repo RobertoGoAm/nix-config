@@ -1,0 +1,10 @@
+--config_path=/etc/osquery/osquery.conf
+--database_path=/var/osquery/osquery.db
+--logger_plugin=filesystem
+--logger_path=/var/log/osquery
+--logger_rotate=true
+--logger_rotate_size=26214400
+--logger_rotate_max_files=4
+--disable_audit=true
+--host_identifier=hostname
+--utc
