@@ -64,8 +64,12 @@
       url = "github:hraban/mac-app-util";
     };
 
+    # nix-darwin's release branch matching the nixpkgs above: master follows
+    # the next nixpkgs release (27.05 now), and nix-darwin refuses a nixpkgs of
+    # another release. Move it with nixpkgs when the pin is released.
+
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin/master";
+      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
