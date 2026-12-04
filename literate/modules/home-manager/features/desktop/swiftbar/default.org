@@ -53,11 +53,14 @@ The renderer lives outside the plugin directory on purpose. SwiftBar
 executes everything it finds in there, and a .py file with no shebang gets
 handed to the shell — which then tries to run the docstring as a command
 and litters the bar with a broken item.
+The second-hand probe is a directory rather than a file, one module per
+platform beside the filters they share, and it is linked whole so the modules
+can import each other.
 
 #+begin_src nix
   home.file = {
     ".config/swiftbar/lib/status-render.py".source = ./plugins/status-render.py;
-    ".config/swiftbar/lib/wallapop.py".source = ./plugins/wallapop.py;
+    ".config/swiftbar/lib/secondhand".source = ./plugins/secondhand;
     ".config/swiftbar/lib/status.sh" = {
       source = ./plugins/status.30s.sh;
       executable = true;
@@ -65,7 +68,7 @@ and litters the bar with a broken item.
   };
 #+end_src
 
-* The Wallapop searches are seeded, not declared
+* The second-hand searches are seeded, not declared
 
 Everything else here is a store path, but this one file is edited by hand --
 a price ceiling gets raised, a lens is added when it becomes the next thing
@@ -73,44 +76,70 @@ worth watching. Declaring it with ~home.file~ would put it in the store
 read-only and lose those edits on the next rebuild, so it is written once if
 absent and never touched again.
 
-~max_age_hours~ replaces the old ~time_filter: "today"~. The API still accepts
-that parameter but no longer honours it as a cutoff -- searching with it
-returned *more* results than searching without -- so the age filter moved into
-the probe, where ~created_at~ makes it unambiguous.
+~platforms~, at the top level or on a product, says which sites a search runs
+on: Wallapop, Milanuncios, Vinted and eBay, each kept to the listings its buyer
+protection covers on the way to Spain. Without it, Wallapop alone. Other sites
+were looked at and left out: Subito, Kleinanzeigen and Leboncoin protect only
+deliveries inside their own country, and the refurbished shops are shops. How
+each one is read, and what makes a listing count as protected there, is in its
+module.
+
+~max_age_hours~ is how new a listing has to be. Wallapop, Milanuncios and eBay
+date their listings; Vinted's search page does not, so a Vinted listing counts
+from when the probe first saw it, kept in =secondhand-seen.json=. The first
+search after Vinted is added therefore shows everything it finds, once.
+Wallapop's own ~time_filter: "today"~ is not used: the API still accepts it
+but no longer honours it as a cutoff -- searching with it returned *more*
+results than searching without.
 
 Listings not worth seeing are dropped two ways. ~exclude~, at the top level
 for every search or on a product for its own, lists words and phrases that
 drop a listing when its title holds one, ignoring case and accents: a graphics
 card search loses the whole computers and laptops sold with the card, and
 every search loses the "busco", "compro" and "cambio" posts of people buying
-or swapping. One listing at a time, each one's submenu has "Hide this
-listing", which keeps its id in =wallapop-hidden.json= beside the searches for
-sixty days. The menu drops a hidden listing at once, as the search results it
-was drawn from are kept for a quarter of an hour.
+or swapping, and their Italian "cerco" and "scambio". One listing at a time,
+each one's submenu has "Hide this listing", which keeps its id in
+=secondhand-hidden.json= beside the searches for sixty days. The menu drops a
+hidden listing at once, as the search results it was drawn from are kept for a
+quarter of an hour.
 
-A listing is kept only when it can reach me. Wallapop returns sellers from the
-whole country, so one that ships is fine and one that doesn't is a day's drive
-away -- unless it is near. An item can be marked shippable while its seller has
-turned shipping off, so both flags have to be set for it to count as shipped.
-~pickup~, a ~latitude~, ~longitude~ and ~km~, is how near is near enough to
-collect by hand; the menu marks those listings "a recoger", and the searches are
-centred on it. The seed leaves it out, as it says where I live, and without it
-nothing pickup-only is shown.
+On Wallapop a listing can also be collected by hand. It returns sellers from
+the whole country, so one that ships is fine and one that doesn't is a day's
+drive away -- unless it is near. An item can be marked shippable while its
+seller has turned shipping off, so both flags have to be set for it to count as
+shipped. ~pickup~, a ~latitude~, ~longitude~ and ~km~, is how near is near
+enough to collect; the menu marks those listings "a recoger", and the Spanish
+searches are centred on it. The seed leaves it out, as it says where I live,
+and without it nothing pickup-only is shown.
 
 ~countries~, at the top level or on a product, says which Wallapops a search
 runs on; without it, Spain alone. A Spanish search already returns Portuguese
 sellers, but an Italian one has to be asked for, and Wallapop ships between
 Spain and Italy under the same buyer protection, at a flat 50 EUR on anything
-over about 650. The menu tags a seller outside Spain with its country, and the
-"Buscar" rows open each country's own site.
+over about 650. The menu tags a seller outside Spain with its country, on
+every platform.
+
+eBay is read through its official API, which needs a developer keyset: free
+from developer.ebay.com, kept in nix-secrets' =secrets.yaml= as
+~ebay_client_id~ and ~ebay_client_secret~. Until they are there, the menu says
+so in a row of its own rather than counting the eBay searches as failed.
+
+The files were called =wallapop-searches.json= and =wallapop-hidden.json=
+while Wallapop was the only site. The first activation after that renames
+them, so the hand edits move along instead of being seeded over.
 
 #+begin_src nix
-  home.activation.wallapopSearches = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    _wl="${config.home.homeDirectory}/.config/swiftbar/wallapop-searches.json"
-    if [ ! -e "$_wl" ]; then
-      run mkdir -p "$(dirname "$_wl")"
-      run cp ${./plugins/wallapop-searches.json} "$_wl"
-      run chmod 644 "$_wl"
+  home.activation.secondhandSearches = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    _sh="${config.home.homeDirectory}/.config/swiftbar"
+    for _f in searches hidden; do
+      if [ -e "$_sh/wallapop-$_f.json" ] && [ ! -e "$_sh/secondhand-$_f.json" ]; then
+        run mv "$_sh/wallapop-$_f.json" "$_sh/secondhand-$_f.json"
+      fi
+    done
+    if [ ! -e "$_sh/secondhand-searches.json" ]; then
+      run mkdir -p "$_sh"
+      run cp ${./plugins/secondhand-searches.json} "$_sh/secondhand-searches.json"
+      run chmod 644 "$_sh/secondhand-searches.json"
     fi
   '';
 #+end_src

@@ -42,12 +42,12 @@ def quote_url(url):
 
 # SwiftBar 2.1.1 greys out a submenu parent once its title changes. It updates
 # an open menu in place, and patching a row that has no action of its own also
-# clears the routing AppKit gave it for opening the submenu -- so "Wallapop 5"
-# goes dead the first time it becomes "Wallapop 6", and the nix-config row the
-# first time a commit moves its counts. Rows whose titles never change, like
-# System, are never patched and never notice. The 2.1.2 betas fix it
-# (swiftbar/SwiftBar#518); until a release does, every parent gets an action of
-# its own, and refresh is the one that does no harm.
+# clears the routing AppKit gave it for opening the submenu -- so "Segunda
+# mano 5" goes dead the first time it becomes "Segunda mano 6", and the
+# nix-config row the first time a commit moves its counts. Rows whose titles
+# never change, like System, are never patched and never notice. The 2.1.2
+# betas fix it (swiftbar/SwiftBar#518); until a release does, every parent gets
+# an action of its own, and refresh is the one that does no harm.
 #
 # Applied to the finished menu rather than at each print, so a section added
 # later is covered without anyone remembering to.
@@ -104,21 +104,22 @@ try:
 except Exception:
     pass
 
-wallapop = {}
+secondhand = {}
 try:
-    wallapop = json.loads(env("WALLAPOP") or "")
+    secondhand = json.loads(env("SECONDHAND") or "")
 except Exception:
     pass
-wallapop_items = wallapop.get("items") or []
+secondhand_items = secondhand.get("items") or []
 # The probe's answer is cached for fifteen minutes, so a listing hidden from
 # the menu is also dropped here, at once, rather than on the next search.
 try:
-    with open(os.path.expanduser("~/.config/swiftbar/wallapop-hidden.json"), encoding="utf-8") as fh:
+    with open(os.path.expanduser("~/.config/swiftbar/secondhand-hidden.json"), encoding="utf-8") as fh:
         _hidden = json.load(fh)
 except (OSError, ValueError):
     _hidden = {}
 if isinstance(_hidden, dict) and _hidden:
-    wallapop_items = [i for i in wallapop_items if str(i.get("id", "")) not in _hidden]
+    secondhand_items = [i for i in secondhand_items if str(i.get("id", "")) not in _hidden]
+PLATFORM_NAMES = {"wallapop": "Wallapop", "milanuncios": "Milanuncios", "vinted": "Vinted", "ebay": "eBay"}
 
 preflight = {}
 try:
@@ -270,8 +271,8 @@ track, artist = env("SPOT_TRACK", ""), env("SPOT_ARTIST", "")
 # free text rendered at whatever width it happens to be, which pushes the rest of
 # the rotation around and reads as noise; the count is the only part that says
 # whether opening the menu is worth it.
-if wallapop_items:
-    print(f"🛒 {len(wallapop_items)}")
+if secondhand_items:
+    print(f"🛒 {len(secondhand_items)}")
 
 # Nothing above is guaranteed: with macmon unavailable and nothing wrong, the
 # item would render blank and look broken. The track no longer counts towards
@@ -407,40 +408,56 @@ if preflight:
 
 print("--Update pins | bash=/bin/sh param1=-c param2='cd ~/nix-config && nix run .#check-pins -- . --update' terminal=true")
 
-# Wallapop, in the same item as everything else rather than a slot of its own.
-# The parent row carries the count; the listings are one click deep because on
-# a good day there are a dozen of them and they would otherwise push the whole
-# menu off the screen.
-if wallapop:
-    failures = wallapop.get("failures", 0)
-    label = f"Wallapop {len(wallapop_items)}"
+# Second-hand listings, in the same item as everything else rather than a slot
+# of its own. The parent row carries the count; the listings are one click deep
+# because on a good day there are a dozen of them and they would otherwise push
+# the whole menu off the screen.
+def unpiped(text):
+    """A stranger's text with its pipes swapped out: SwiftBar reads everything
+    after the first | as the row's parameters."""
+    return text.replace("|", "/")
+
+
+if secondhand:
+    failures = secondhand.get("failures", 0)
+    label = f"Segunda mano {len(secondhand_items)}"
     if failures:
         label += f" ({failures} searches failed)"
     print(label)
-    probe = os.path.expanduser("~/.config/swiftbar/lib/wallapop.py")
-    for item in wallapop_items:
-        title = item["title"].strip().capitalize()
-        where = item["city"]
+    probe = os.path.expanduser("~/.config/swiftbar/lib/secondhand/probe.py")
+    for item in secondhand_items:
+        title = unpiped(item["title"].strip().capitalize())
+        price = (f"{item['price']:.0f}€" if item.get("currency", "EUR") == "EUR"
+                 else f"{item['price']:.0f} {item['currency']}")
+        where = item.get("city") or ""
         # Spain is the default and goes unsaid; a seller anywhere else is
         # a longer, dearer shipment and says so.
         if item.get("country") and item["country"] != "ES":
-            where += f" ({item['country']})"
+            where = f"{where} ({item['country']})" if where else item["country"]
         if item.get("pickup"):
             where += ", a recoger"
-        print(f"--{title} — {item['price']:.0f}€, {where} | href={quote_url(item['url'])}")
-        if item["description"]:
-            print(f"----{item['description'][:300]}")
+        details = f"{price}, {where}" if where else price
+        platform = PLATFORM_NAMES.get(item.get("platform"), item.get("platform", ""))
+        print(f"--{title} — {details} · {platform} | href={quote_url(item['url'])}")
+        if item.get("description"):
+            print(f"----{unpiped(item['description'][:300])}")
         if item.get("id"):
             print(f"----Hide this listing | bash={sys.executable} param1={probe} param2=hide "
                   f"param3={item['id']} terminal=false refresh=true")
-    if wallapop_items:
+    if secondhand_items:
         print("-----")
-    for entry in wallapop.get("searches", []):
-        country = entry.get("country", "ES")
-        suffix = f" ({country})" if country != "ES" else ""
-        print(f"--Buscar: {entry['keyword']}{suffix} | href={quote_url(entry['url'])}")
+    for note in secondhand.get("notes", []):
+        print(f"--{unpiped(note)}")
+    # One row per search would be a dozen; they sit a level down.
+    if secondhand.get("searches"):
+        print("--Buscar")
+        for entry in secondhand["searches"]:
+            platform = PLATFORM_NAMES.get(entry.get("platform"), entry.get("platform", ""))
+            country = entry.get("country")
+            suffix = f" ({country})" if country and country != "ES" else ""
+            print(f"----{entry['keyword']} · {platform}{suffix} | href={quote_url(entry['url'])}")
     print(f"--Edit searches | bash=/usr/bin/open param1=-t "
-          f"param2={os.path.expanduser('~/.config/swiftbar/wallapop-searches.json')} terminal=false")
+          f"param2={os.path.expanduser('~/.config/swiftbar/secondhand-searches.json')} terminal=false")
 
 if track:
     print("---")

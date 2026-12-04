@@ -88,16 +88,22 @@ vulcan_state() {
   ' 2>/dev/null
 }
 
-# Second-hand gear worth being told about. 15 minutes, not 30 seconds: ten
-# keyword searches at the plugin's own cadence would be 1200 requests an hour
-# to somebody else's API to learn nothing new, and listings do not appear that
-# fast.
+# Second-hand gear worth being told about. 15 minutes, not 30 seconds: a dozen
+# searches at the plugin's own cadence would be well over a thousand requests
+# an hour to other people's sites to learn nothing new, and listings do not
+# appear that fast.
 # An edited search list, or a new probe after a rebuild, searches again at once
-# rather than when the fifteen minutes are up.
-for _wl in "$HOME/.config/swiftbar/wallapop-searches.json" "$HOME/.config/swiftbar/lib/wallapop.py"; do
-  if [ -n "$(find -L "$_wl" -newer "$CACHE/wallapop" 2>/dev/null)" ]; then rm -f "$CACHE/wallapop"; fi
-done
-WALLAPOP="$(cached wallapop 900 python3 "$HOME/.config/swiftbar/lib/wallapop.py")"
+# rather than when the fifteen minutes are up. The list is a plain file, so its
+# mtime says when it changed. The probe is a store path, and every store file is
+# dated 1970, so it is told apart by where it resolves to instead: a rebuild
+# that changes it gives it a new store path.
+_sh_probe="$(readlink -f "$HOME/.config/swiftbar/lib/secondhand" 2>/dev/null || true)"
+if [ -n "$(find "$HOME/.config/swiftbar/secondhand-searches.json" -newer "$CACHE/secondhand" 2>/dev/null)" ] ||
+  [ "$_sh_probe" != "$(cat "$CACHE/secondhand.probe" 2>/dev/null || true)" ]; then
+  rm -f "$CACHE/secondhand"
+  printf '%s' "$_sh_probe" >"$CACHE/secondhand.probe"
+fi
+SECONDHAND="$(cached secondhand 900 python3 "$HOME/.config/swiftbar/lib/secondhand/probe.py")"
 
 BACKUP_TS="$(cached backup 300 backup_age)"
 # 30 min, not 6 h: the pin count is cheap to compute (concurrent lookups,
@@ -165,5 +171,5 @@ if [ -n "$SPOT_LINE" ]; then
   SPOT_TRACK="$(printf '%s' "$SPOT_LINE" | cut -f3)"
 fi
 
-export WALLAPOP BACKUP_TS PINS_STALE PREFLIGHT VULCAN SSID PS_DATA CONTAINERS DOCKER_UP UNHEALTHY IFACE NET_CODE FILTERED TS_JSON AWAKE HOLDER DISK METRICS DIRTY AHEAD SPOT_STATE SPOT_TRACK SPOT_ARTIST SPOT_DEVICES
+export SECONDHAND BACKUP_TS PINS_STALE PREFLIGHT VULCAN SSID PS_DATA CONTAINERS DOCKER_UP UNHEALTHY IFACE NET_CODE FILTERED TS_JSON AWAKE HOLDER DISK METRICS DIRTY AHEAD SPOT_STATE SPOT_TRACK SPOT_ARTIST SPOT_DEVICES
 python3 "$HOME/.config/swiftbar/lib/status-render.py"

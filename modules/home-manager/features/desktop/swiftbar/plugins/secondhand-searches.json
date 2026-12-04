@@ -1,5 +1,6 @@
 {
   "max_age_hours": 24,
+  "platforms": ["wallapop", "milanuncios", "vinted", "ebay"],
   "countries": ["ES", "IT"],
   "exclude": ["busco", "compro", "cambio", "cerco", "scambio"],
   "products": [
@@ -14,8 +15,8 @@
     { "keywords": "fujifilm x-t20",  "min_sale_price": 100, "max_sale_price": 600, "order_by": "newest" },
     { "keywords": "fujifilm x-t30",  "min_sale_price": 100, "max_sale_price": 650, "order_by": "newest" },
     { "keywords": "3090",            "min_sale_price": 500, "max_sale_price": 1300, "order_by": "newest",
-      "exclude": ["portatil", "laptop", "pc gaming", "ordenador", "torre", "computer", "pc fisso"] },
+      "exclude": ["portatil", "laptop", "pc gaming", "pc gamer", "ordenador", "torre", "computer", "pc fisso"] },
     { "keywords": "r9700",           "min_sale_price": 800, "max_sale_price": 1400, "order_by": "newest",
-      "exclude": ["portatil", "laptop", "pc gaming", "ordenador", "torre", "workstation", "computer", "pc fisso"] }
+      "exclude": ["portatil", "laptop", "pc gaming", "pc gamer", "ordenador", "torre", "workstation", "computer", "pc fisso"] }
   ]
 }
