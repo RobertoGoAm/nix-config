@@ -126,10 +126,12 @@ so in a row of its own rather than counting the eBay searches as failed.
 
 The files were called =wallapop-searches.json= and =wallapop-hidden.json=
 while Wallapop was the only site. The first activation after that renames
-them, so the hand edits move along instead of being seeded over.
+them, so the hand edits move along instead of being seeded over. The rename
+runs before ~linkGeneration~: the menu refreshes every thirty seconds, and a
+probe linked first and run in the gap finds no searches file and fails.
 
 #+begin_src nix
-  home.activation.secondhandSearches = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+  home.activation.secondhandSearches = lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ] ''
     _sh="${config.home.homeDirectory}/.config/swiftbar"
     for _f in searches hidden; do
       if [ -e "$_sh/wallapop-$_f.json" ] && [ ! -e "$_sh/secondhand-$_f.json" ]; then

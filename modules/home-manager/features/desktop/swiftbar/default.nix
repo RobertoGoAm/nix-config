@@ -115,21 +115,25 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
 
   # The files were called =wallapop-searches.json= and =wallapop-hidden.json=
   # while Wallapop was the only site. The first activation after that renames
-  # them, so the hand edits move along instead of being seeded over.
+  # them, so the hand edits move along instead of being seeded over. The rename
+  # runs before ~linkGeneration~: the menu refreshes every thirty seconds, and a
+  # probe linked first and run in the gap finds no searches file and fails.
 
-  home.activation.secondhandSearches = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    _sh="${config.home.homeDirectory}/.config/swiftbar"
-    for _f in searches hidden; do
-      if [ -e "$_sh/wallapop-$_f.json" ] && [ ! -e "$_sh/secondhand-$_f.json" ]; then
-        run mv "$_sh/wallapop-$_f.json" "$_sh/secondhand-$_f.json"
-      fi
-    done
-    if [ ! -e "$_sh/secondhand-searches.json" ]; then
-      run mkdir -p "$_sh"
-      run cp ${./plugins/secondhand-searches.json} "$_sh/secondhand-searches.json"
-      run chmod 644 "$_sh/secondhand-searches.json"
-    fi
-  '';
+  home.activation.secondhandSearches =
+    lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ]
+      ''
+        _sh="${config.home.homeDirectory}/.config/swiftbar"
+        for _f in searches hidden; do
+          if [ -e "$_sh/wallapop-$_f.json" ] && [ ! -e "$_sh/secondhand-$_f.json" ]; then
+            run mv "$_sh/wallapop-$_f.json" "$_sh/secondhand-$_f.json"
+          fi
+        done
+        if [ ! -e "$_sh/secondhand-searches.json" ]; then
+          run mkdir -p "$_sh"
+          run cp ${./plugins/secondhand-searches.json} "$_sh/secondhand-searches.json"
+          run chmod 644 "$_sh/secondhand-searches.json"
+        fi
+      '';
 
   # The plugin itself is a real file, copied rather than symlinked,...
 

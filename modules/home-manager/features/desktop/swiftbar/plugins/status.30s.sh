@@ -36,9 +36,12 @@ print(1 if not os.path.exists(p) or time.time()-os.path.getmtime(p) > float(sys.
       # is nearly always transient -- a network blip, a daemon restarting --
       # and truncating meant one bad run made a whole menu section vanish
       # until the TTL expired. mtime is deliberately left stale so the next
-      # run retries instead of waiting out the TTL on a value it never got.
+      # run retries instead of waiting out the TTL on a value it never got --
+      # which takes backdating the empty placeholder when there was no
+      # previous value, or the file it creates looks fresh and the section
+      # stays blank for the whole TTL.
       rm -f "$t"
-      [ -e "$f" ] || : >"$f"
+      [ -e "$f" ] || { : >"$f" && touch -t 200001010000 "$f"; }
     fi
   fi
   cat "$f" 2>/dev/null || true
