@@ -36,11 +36,16 @@ HIDDEN_FILE = os.path.expanduser("~/.config/swiftbar/wallapop-hidden.json")
 # dropped it from a newest-first search, and the file stays small.
 HIDDEN_DAYS = 60
 
-# Valencia. Wallapop sorts by distance from here even when order_by says
-# otherwise, and shipping-only results still come back for the whole country.
-# A "pickup" point in the searches file takes its place.
-LATITUDE = "39.4676"
-LONGITUDE = "-0.3771"
+# Where each country's searches are centred: Valencia and Rome. Wallapop sorts
+# by distance from here even when order_by says otherwise, and shipping-only
+# results still come back for the whole country, so the point only has to be
+# inside it. A "pickup" point in the searches file takes Spain's place, as that
+# is where it is. Portugal needs no entry: a Spanish search already returns
+# Portuguese sellers, while an Italian one has to be asked for.
+CENTRES = {
+    "ES": ("39.4676", "-0.3771"),
+    "IT": ("41.9028", "12.4964"),
+}
 
 
 def device_id():
@@ -81,14 +86,18 @@ HEADERS = {
 }
 
 
-def search(product, pickup=None):
+def search(product, country="ES", pickup=None):
+    if country == "ES" and pickup:
+        latitude, longitude = str(pickup["latitude"]), str(pickup["longitude"])
+    else:
+        latitude, longitude = CENTRES[country]
     params = {
         "keywords": product["keywords"],
         "source": "quick_filters",
         "order_by": product.get("order_by", "newest"),
-        "latitude": str(pickup["latitude"]) if pickup else LATITUDE,
-        "longitude": str(pickup["longitude"]) if pickup else LONGITUDE,
-        "search_country": "ES",
+        "latitude": latitude,
+        "longitude": longitude,
+        "search_country": country,
         "section_type": "organic_search_results",
     }
     for key in ("min_sale_price", "max_sale_price"):
@@ -197,14 +206,20 @@ def interesting(item, keyword, hours, exclude, pickup=None):
     return within_window(item, hours)
 
 
-def web_url(keyword, product):
-    """The page a human would have searched, for the "open this search" rows."""
+def web_url(keyword, product, country="ES"):
+    """The page a human would have searched, for the "open this search" rows.
+
+    Each country has its own site, and the search there is the one that shows
+    its sellers. The listings themselves open on the Spanish site whatever
+    country they are in, which keeps them on the Spanish account.
+    """
     params = {"keywords": keyword, "filters_source": "quick_filters",
               "order_by": product.get("order_by", "newest")}
     for key in ("min_sale_price", "max_sale_price"):
         if product.get(key) is not None:
             params[key] = str(product[key])
-    return "https://es.wallapop.com/app/search?" + urllib.parse.urlencode(params)
+    return "https://%s.wallapop.com/app/search?%s" % (
+        country.lower(), urllib.parse.urlencode(params))
 
 
 def main():
@@ -217,31 +232,43 @@ def main():
     hidden = load_hidden()
     pickup = config.get("pickup")
 
-    searches, items, failures = [], [], 0
+    searches, items, failures, seen = [], [], 0, set()
     for product in config.get("products", []):
         keyword = product["keywords"]
-        searches.append({"keyword": keyword, "url": web_url(keyword, product)})
-        try:
-            found = search(product, pickup)
-        except (urllib.error.URLError, OSError, ValueError, KeyError):
-            # One dead search must not blank the other nine. The count in the
-            # menu says how many went missing.
-            failures += 1
-            continue
         exclude = config.get("exclude", []) + product.get("exclude", [])
-        for item in found:
-            if str(item.get("id")) in hidden or not interesting(item, keyword, hours, exclude, pickup):
+        # A search runs once per country, and the countries overlap: an Italian
+        # search also returns Spanish sellers. The first time a listing is seen
+        # is the one that counts.
+        for country in product.get("countries", config.get("countries", ["ES"])):
+            searches.append({"keyword": keyword, "country": country,
+                             "url": web_url(keyword, product, country)})
+            try:
+                found = search(product, country, pickup)
+            except (urllib.error.URLError, OSError, ValueError, KeyError):
+                # One dead search must not blank the others. The count in the
+                # menu says how many went missing; a country with no centre
+                # counts as one.
+                failures += 1
                 continue
-            items.append({
-                "id": str(item.get("id", "")),
-                "keyword": keyword,
-                "title": item.get("title", ""),
-                "price": (item.get("price") or {}).get("amount", 0),
-                "city": (item.get("location") or {}).get("city", ""),
-                "pickup": not deliverable(item, None),
-                "description": " ".join((item.get("description") or "").split()),
-                "url": "https://es.wallapop.com/item/%s" % item.get("web_slug", ""),
-            })
+            for item in found:
+                item_id = str(item.get("id", ""))
+                if item_id in hidden or item_id in seen:
+                    continue
+                if not interesting(item, keyword, hours, exclude, pickup):
+                    continue
+                seen.add(item_id)
+                location = item.get("location") or {}
+                items.append({
+                    "id": item_id,
+                    "keyword": keyword,
+                    "title": item.get("title", ""),
+                    "price": (item.get("price") or {}).get("amount", 0),
+                    "city": location.get("city", ""),
+                    "country": location.get("country_code", ""),
+                    "pickup": not deliverable(item, None),
+                    "description": " ".join((item.get("description") or "").split()),
+                    "url": "https://es.wallapop.com/item/%s" % item.get("web_slug", ""),
+                })
 
     items.sort(key=lambda i: i["price"])
     json.dump({"searches": searches, "items": items, "failures": failures},

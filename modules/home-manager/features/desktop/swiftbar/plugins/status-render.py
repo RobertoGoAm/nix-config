@@ -420,7 +420,13 @@ if wallapop:
     probe = os.path.expanduser("~/.config/swiftbar/lib/wallapop.py")
     for item in wallapop_items:
         title = item["title"].strip().capitalize()
-        where = f"{item['city']}, a recoger" if item.get("pickup") else item["city"]
+        where = item["city"]
+        # Spain is the default and goes unsaid; a seller anywhere else is
+        # a longer, dearer shipment and says so.
+        if item.get("country") and item["country"] != "ES":
+            where += f" ({item['country']})"
+        if item.get("pickup"):
+            where += ", a recoger"
         print(f"--{title} — {item['price']:.0f}€, {where} | href={quote_url(item['url'])}")
         if item["description"]:
             print(f"----{item['description'][:300]}")
@@ -430,7 +436,9 @@ if wallapop:
     if wallapop_items:
         print("-----")
     for entry in wallapop.get("searches", []):
-        print(f"--Buscar: {entry['keyword']} | href={quote_url(entry['url'])}")
+        country = entry.get("country", "ES")
+        suffix = f" ({country})" if country != "ES" else ""
+        print(f"--Buscar: {entry['keyword']}{suffix} | href={quote_url(entry['url'])}")
     print(f"--Edit searches | bash=/usr/bin/open param1=-t "
           f"param2={os.path.expanduser('~/.config/swiftbar/wallapop-searches.json')} terminal=false")
 

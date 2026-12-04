@@ -86,6 +86,13 @@ lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
   # centred on it. The seed leaves it out, as it says where I live, and without it
   # nothing pickup-only is shown.
 
+  # ~countries~, at the top level or on a product, says which Wallapops a search
+  # runs on; without it, Spain alone. A Spanish search already returns Portuguese
+  # sellers, but an Italian one has to be asked for, and Wallapop ships between
+  # Spain and Italy under the same buyer protection, at a flat 50 EUR on anything
+  # over about 650. The menu tags a seller outside Spain with its country, and the
+  # "Buscar" rows open each country's own site.
+
   home.activation.wallapopSearches = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     _wl="${config.home.homeDirectory}/.config/swiftbar/wallapop-searches.json"
     if [ ! -e "$_wl" ]; then
