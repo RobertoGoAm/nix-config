@@ -29,6 +29,9 @@ CONFIG = os.path.join(HOME, "secondhand-searches.json")
 HIDDEN_FILE = os.path.join(HOME, "secondhand-hidden.json")
 # When each dateless listing was first seen, standing in for its date.
 SEEN_FILE = os.path.join(HOME, "secondhand-seen.json")
+# The last answer of each search on a platform that searches less often than
+# the probe runs, keyed by the search's URL.
+RECENT_FILE = os.path.join(HOME, "secondhand-recent.json")
 # A hidden or seen listing is forgotten after this long: by then it has long
 # dropped out of a newest-first search, and the files stay small.
 KEEP_DAYS = 60
@@ -83,7 +86,7 @@ def epoch(stamp):
 
 
 def load(path):
-    """A {id: epoch} file, or {} when it is missing or unreadable."""
+    """A file holding one JSON object, or {} when it is missing or unreadable."""
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -99,7 +102,12 @@ def save(path, data, keep=()):
     two months would otherwise be forgotten and come back as new.
     """
     cutoff = time.time() - KEEP_DAYS * 86400
-    data = {k: v for k, v in data.items() if v >= cutoff or k in keep}
+    write(path, {k: v for k, v in data.items() if v >= cutoff or k in keep})
+
+
+def write(path, data):
+    """Replace a JSON file whole, so a probe run beside another never reads
+    half of one."""
     tmp = "%s.%d" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(data, fh)

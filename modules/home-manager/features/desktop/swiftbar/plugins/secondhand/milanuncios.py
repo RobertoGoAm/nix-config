@@ -22,6 +22,10 @@ import urllib.request
 import common
 
 SEARCH = "https://www.milanuncios.com/anuncios/?"
+# Seconds between searches, longer than the probe's quarter hour: Milanuncios
+# answers a run of searches with its bot check, and the probe shows the last
+# answer in between.
+INTERVAL = 3600
 PROPS = re.compile(r'window\.__INITIAL_PROPS__\s*=\s*JSON\.parse\((".*?")\);?\s*</script>', re.S)
 
 

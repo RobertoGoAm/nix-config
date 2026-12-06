@@ -83,7 +83,9 @@ were looked at and left out: Subito, Kleinanzeigen and Leboncoin protect only
 deliveries inside their own country, eBay can only be read through a developer
 API whose account eBay has to approve, and the refurbished shops are shops. How
 each one is read, and what makes a listing count as protected there, is in its
-module.
+module. Milanuncios searches once an hour rather than every quarter hour, as a
+run of searches gets the bot check instead of results; the menu shows its last
+answer in between.
 
 ~max_age_hours~ is how new a listing has to be. Wallapop and Milanuncios date
 their listings; Vinted's search page does not, so a Vinted listing counts
