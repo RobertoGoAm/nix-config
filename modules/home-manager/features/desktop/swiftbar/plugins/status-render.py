@@ -119,7 +119,7 @@ except (OSError, ValueError):
     _hidden = {}
 if isinstance(_hidden, dict) and _hidden:
     secondhand_items = [i for i in secondhand_items if str(i.get("id", "")) not in _hidden]
-PLATFORM_NAMES = {"wallapop": "Wallapop", "milanuncios": "Milanuncios", "vinted": "Vinted", "ebay": "eBay"}
+PLATFORM_NAMES = {"wallapop": "Wallapop", "milanuncios": "Milanuncios", "vinted": "Vinted"}
 
 preflight = {}
 try:

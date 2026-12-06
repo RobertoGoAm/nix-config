@@ -24,7 +24,6 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 import common  # noqa: E402
-import ebay  # noqa: E402
 import milanuncios  # noqa: E402
 import vinted  # noqa: E402
 import wallapop  # noqa: E402
@@ -33,7 +32,6 @@ PLATFORMS = {
     "wallapop": wallapop,
     "milanuncios": milanuncios,
     "vinted": vinted,
-    "ebay": ebay,
 }
 
 
@@ -98,7 +96,7 @@ def main():
                          "url": PLATFORMS[platform].web_url(product, country)})
         try:
             found = future.result()
-        except (ebay.MissingKey, common.Blocked) as reason:
+        except common.Blocked as reason:
             if str(reason) not in notes:
                 notes.append(str(reason))
             continue

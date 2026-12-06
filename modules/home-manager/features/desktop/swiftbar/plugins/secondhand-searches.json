@@ -1,6 +1,6 @@
 {
   "max_age_hours": 24,
-  "platforms": ["wallapop", "milanuncios", "vinted", "ebay"],
+  "platforms": ["wallapop", "milanuncios", "vinted"],
   "countries": ["ES", "IT"],
   "exclude": ["busco", "compro", "cambio", "cerco", "scambio"],
   "products": [

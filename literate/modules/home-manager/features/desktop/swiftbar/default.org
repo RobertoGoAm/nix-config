@@ -77,15 +77,16 @@ read-only and lose those edits on the next rebuild, so it is written once if
 absent and never touched again.
 
 ~platforms~, at the top level or on a product, says which sites a search runs
-on: Wallapop, Milanuncios, Vinted and eBay, each kept to the listings its buyer
+on: Wallapop, Milanuncios and Vinted, each kept to the listings its buyer
 protection covers on the way to Spain. Without it, Wallapop alone. Other sites
 were looked at and left out: Subito, Kleinanzeigen and Leboncoin protect only
-deliveries inside their own country, and the refurbished shops are shops. How
+deliveries inside their own country, eBay can only be read through a developer
+API whose account eBay has to approve, and the refurbished shops are shops. How
 each one is read, and what makes a listing count as protected there, is in its
 module.
 
-~max_age_hours~ is how new a listing has to be. Wallapop, Milanuncios and eBay
-date their listings; Vinted's search page does not, so a Vinted listing counts
+~max_age_hours~ is how new a listing has to be. Wallapop and Milanuncios date
+their listings; Vinted's search page does not, so a Vinted listing counts
 from when the probe first saw it, kept in =secondhand-seen.json=. The first
 search after Vinted is added therefore shows everything it finds, once.
 Wallapop's own ~time_filter: "today"~ is not used: the API still accepts it
@@ -118,11 +119,6 @@ sellers, but an Italian one has to be asked for, and Wallapop ships between
 Spain and Italy under the same buyer protection, at a flat 50 EUR on anything
 over about 650. The menu tags a seller outside Spain with its country, on
 every platform.
-
-eBay is read through its official API, which needs a developer keyset: free
-from developer.ebay.com, kept in nix-secrets' =secrets.yaml= as
-~ebay_client_id~ and ~ebay_client_secret~. Until they are there, the menu says
-so in a row of its own rather than counting the eBay searches as failed.
 
 The files were called =wallapop-searches.json= and =wallapop-hidden.json=
 while Wallapop was the only site. The first activation after that renames
