@@ -166,6 +166,30 @@ To turn a part off:
   `sudo systemctl daemon-reexec`;
 - the panics: an `/etc/sysctl.d/` file setting the keys to 0, then `sudo sysctl --system`.
 
+## Waking it, and power-cycling it
+
+Nothing above helps when the watchdog itself is stuck: on 2026-12-09 atlas froze at 06:06 and
+stayed frozen until someone was at it, twelve hours later. A smart plug is the way back from
+that, and Wake-on-LAN for when atlas is off.
+
+**A frozen atlas:** cut the plug's power for ten seconds and restore it. The board then starts
+atlas by itself, once its firmware is set to (below). btrfs takes a power cut as it takes a
+crash; atlas-guard counts the boot as `unclean`.
+
+**An atlas that is off:** a magic packet wakes it. The image sets every wired connection to wake
+on one (`/etc/NetworkManager/conf.d/50-atlas-wake-on-lan.conf`). atlas sits on its own VLAN, so
+a packet sent from the Macs or vulcan never reaches it; OPNsense sends it, from Services → Wake on
+LAN (the `os-wol` plugin), on atlas's VLAN interface, to the MAC address
+`cat /sys/class/net/enp5s0/address` prints. A frozen atlas ignores a magic packet: that is the
+plug's job.
+
+**In the firmware** (ASRock B850M Pro-A, F2 at boot), once:
+- Advanced → ACPI Configuration → **PCIE Devices Power On**: Enabled, for Wake-on-LAN;
+- Advanced → ACPI Configuration → **Deep Sleep**: Disabled, or the network card has no power
+  while atlas is off;
+- **Restore On AC/Power Loss**: Power On (under Advanced, in Chipset or Onboard Devices
+  Configuration), for the plug.
+
 ## When the graphics card arrives
 
 A Radeon (the R9700) needs nothing: the AMD image already drives it, and containers reach it
