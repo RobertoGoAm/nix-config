@@ -40,7 +40,10 @@ It never touches vulcan.
 **Secrets stay scoped.** CI jobs on atlas run privileged, so atlas never gets the Macs' age key
 or `secrets.yaml`. It has its own key (`~/.config/nix-secrets/atlas/age.txt` on the Macs), which
 opens only `atlas-secrets.yaml`: the runners' GitHub App key and the repository's read-only
-deploy key, which home-manager writes to `~/.config/singularity/runners` (600).
+deploy key, which home-manager writes to `~/.config/singularity/runners` (600). As one of
+singularity's agent hosts it also holds a Claude Code login and a GitHub token for the agents'
+pushes, both signed in by hand; a token scoped to singularity alone keeps what a CI job could
+read down to that one repository.
 
 **Save what can't be rebuilt** after pairing a new Moonlight client, then push nix-secrets to
 Bitwarden:
