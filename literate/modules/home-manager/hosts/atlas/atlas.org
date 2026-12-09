@@ -526,6 +526,36 @@ hooks, which exit when its binary is missing, stay inert.
   home.activation.serenaTools = lib.mkForce (lib.hm.dag.entryAfter [ "writeBoundary" ] "");
 #+end_src
 
+* gh keeps its token in a file
+
+gh on atlas reads its token from =~/.config/gh/hosts.yml=, never from KDE's
+wallet. The agents' sessions start over SSH, and there a locked wallet answers
+gh with an unlock dialog on atlas's screen: gh, =gh auth status= and every
+=git push= through gh's credential helper wait on it with nobody to answer.
+With no session bus gh gives up on the wallet at once and reads the file, which
+=gh auth login --insecure-storage= writes, readable by this user alone.
+
+=gh auth login= also rewrites =config.yml=, which home-manager keeps as a link
+into the store, and fails there. Signing in takes a writable copy for the
+login and the link back afterwards:
+
+#+begin_example
+cd ~/.config/gh && t=$(readlink config.yml) && cp --remove-destination "$t" config.yml &&
+  chmod 600 config.yml && gh auth login --hostname github.com --git-protocol https --insecure-storage
+ln -sfn "$t" ~/.config/gh/config.yml
+#+end_example
+
+#+begin_src nix
+  programs.gh.package = pkgs.symlinkJoin {
+    name = "gh-without-wallet";
+    paths = [ pkgs.gh ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram $out/bin/gh --set DBUS_SESSION_BUS_ADDRESS disabled:
+    '';
+  };
+#+end_src
+
 * Modules
 
 The command line, the development tools a terminal needs (git, nvim with the
