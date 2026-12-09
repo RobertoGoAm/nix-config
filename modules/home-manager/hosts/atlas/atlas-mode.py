@@ -1,22 +1,29 @@
-"""atlas-mode: atlas runs CI unless someone plays a game or needs it for AI.
+"""atlas-mode: atlas runs CI or the agents, unless someone plays a game or needs it for AI.
 
-Three modes:
+Four modes:
   ci      the default: the runners have the machine, and AI work runs beside them.
+  agents  the agents' task sessions have the machine, and CI is paused: its running
+          jobs finish and no new ones start.
   gaming  an Xbox controller connected or a Steam game started.
   ai      asked for, for work that wants every core and all the memory: fine-tuning,
           image or video generation. CI's running jobs finish first.
 
-  atlas-mode ai -- CMD...  wait for CI to make room, run CMD, then hand back to CI
-  atlas-mode ai            hold ai mode until `atlas-mode ci`
+  atlas-mode ai -- CMD...  wait for CI to make room, run CMD, then hand back
+  atlas-mode ai            hold ai mode until `atlas-mode ci` or `atlas-mode agents`
   atlas-mode gaming        open Big Picture and game, as a controller would
-  atlas-mode ci            drop every hold and stop gaming
-  atlas-mode status        the mode, and who holds ai
+  atlas-mode ci            CI from now on: drop every hold and stop gaming
+  atlas-mode agents        the agents from now on, with CI paused: the same, for them
+  atlas-mode status        the mode, who holds ai, and the mode atlas comes back to
   atlas-mode daemon        the user service
   atlas-mode tray          the icon in KDE's panel, which shows the mode and switches it
 
+ci and agents are the modes atlas comes back to: gaming, ai, a restart of the
+daemon and a reboot all end in whichever of the two was chosen last, kept in
+$XDG_STATE_HOME/atlas-mode/base.
+
 The daemon is the only one that decides. It keeps the mode in
 $XDG_RUNTIME_DIR/atlas-mode/mode and the reason beside it in why, takes
-`gaming` and `ci` from the request file there, and at each switch runs
+`gaming`, `ci` and `agents` from the request file there, and at each switch runs
 ~/.config/atlas-mode/hook with the new mode and the reason; home-manager's hook
 runs each CI project's own, from hooks.d beside it. It waits for the hook only on
 the way into ai: the mode reads draining until the hook exits, so the hook should
@@ -26,10 +33,10 @@ without being waited for, and a switch stops a hook still running from the one
 before.
 
 Gaming starts when an Xbox controller connects, which also opens Big Picture,
-or when a Steam game starts. CI resumes when atlas wakes from sleep, when Big
-Picture closes with no game running, when the last game closes and none starts
-within GRACE seconds, or when a controller opened gaming and Big Picture never
-showed up. A controller that stays connected doesn't start gaming again;
+or when a Steam game starts. It ends, in CI or the agents, when atlas wakes from
+sleep, when Big Picture closes with no game running, when the last game closes
+and none starts within GRACE seconds, or when a controller opened gaming and Big
+Picture never showed up. A controller that stays connected doesn't start gaming again;
 switching it off and on does. Nothing automatic interrupts ai: it was asked for.
 
 The daemon polls every two seconds, which is quick enough for a controller
@@ -61,6 +68,13 @@ request_file = os.path.join(state, "request")
 holds = os.path.join(state, "ai")
 config = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
 hook = os.path.join(config, "atlas-mode", "hook")
+# The mode atlas comes back to outlives a reboot: atlas-guard reboots on its
+# own, and CI coming back behind a pause would be a surprise.
+base_file = os.path.join(
+    os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "atlas-mode", "base"
+)
+BASES = ("ci", "agents")
+NOTICE = {"ci": "Back to CI", "agents": "The agents, with CI paused", "gaming": "Gaming"}
 
 
 def log(message):
@@ -194,7 +208,7 @@ def read_mode():
 
 
 def write(path, text):
-    os.makedirs(state, exist_ok=True)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
         f.write(text + "\n")
@@ -203,6 +217,15 @@ def write(path, text):
 
 def write_mode(mode):
     write(mode_file, mode)
+
+
+def read_base():
+    """ci or agents: the mode gaming, ai and a reboot come back to."""
+    try:
+        with open(base_file) as f:
+            return "agents" if f.read().strip() == "agents" else "ci"
+    except FileNotFoundError:
+        return "ci"
 
 
 def read_why():
@@ -278,7 +301,7 @@ def daemon():
             notify(f"AI: {why}. Waiting for CI's running jobs to finish.")
         else:
             write_mode(mode)
-            notify({"ci": "Back to CI", "gaming": "Gaming"}[mode] + f": {why}.")
+            notify(NOTICE[mode] + f": {why}.")
         hooks.run(mode, why)
 
     def stop(*_):
@@ -291,10 +314,11 @@ def daemon():
 
     signal.signal(signal.SIGTERM, stop)
 
-    # A restart starts over in CI mode, or in ai if it's still held, so a
-    # crash never leaves the runners paused for a game that ended.
+    # A restart starts over in the mode atlas comes back to, or in ai if it's
+    # still held, so a crash never leaves the runners paused for a game that
+    # ended.
     slept.last = time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
-    mode = "ai" if ai_holders() else "ci"
+    mode = "ai" if ai_holders() else read_base()
     switch(mode, "atlas-mode started")
     had_pad, had_game = controller(), game()
     since = seen_picture = played = ended = retry = None
@@ -304,6 +328,7 @@ def daemon():
         asleep = slept() > 5
         held = ai_holders()
         wanted = take_request()
+        base = read_base()
         pad, playing = controller(), game()
         looking = mode == "gaming" or (pad and not had_pad) or wanted == "gaming"
         picture = big_picture() if looking else False
@@ -313,9 +338,9 @@ def daemon():
 
         if mode == "ai":
             if wanted == "gaming":
-                notify("AI holds atlas: `atlas-mode ci` first.")
+                notify("AI holds atlas: `atlas-mode ci` or `atlas-mode agents` first.")
             if not held:
-                mode = "ci"
+                mode = base
                 switch(mode, "AI work finished")
             elif read_mode() == "draining":
                 code = hooks.finished()
@@ -337,8 +362,8 @@ def daemon():
         elif held:
             mode = "ai"
             switch(mode, "asked for")
-        elif mode == "gaming" and wanted == "ci":
-            mode = "ci"
+        elif mode == "gaming" and wanted in BASES:
+            mode = wanted
             switch(mode, "asked for")
         elif mode == "gaming":
             if picture:
@@ -349,17 +374,20 @@ def daemon():
                 ended = now
 
             if asleep:
-                mode = "ci"
+                mode = base
                 switch(mode, "woke from sleep")
             elif played and ended is not None and now - ended >= GRACE:
-                mode = "ci"
+                mode = base
                 switch(mode, "the game closed")
             elif seen_picture and not picture and not playing:
-                mode = "ci"
+                mode = base
                 switch(mode, "Big Picture closed")
             elif not seen_picture and not played and now - since >= BIG_PICTURE_TIMEOUT:
-                mode = "ci"
+                mode = base
                 switch(mode, "Big Picture didn't open")
+        elif wanted in BASES and wanted != mode:
+            mode = wanted
+            switch(mode, "asked for")
         elif (pad and not had_pad) or wanted == "gaming":
             mode = "gaming"
             since, seen_picture, played, ended = now, picture, False, None
@@ -399,6 +427,7 @@ def wait_for_ai():
 
 LOOK = {
     "ci": ("C", "#3b82f6", "CI", "the runners have atlas"),
+    "agents": ("A", "#14b8a6", "Agents", "the agents have atlas; CI is paused"),
     "gaming": ("G", "#22c55e", "Gaming", "the game has atlas"),
     "draining": ("A", "#f59e0b", "AI, waiting", "CI's running jobs are finishing"),
     "ai": ("A", "#a855f7", "AI", "AI work has atlas"),
@@ -437,18 +466,22 @@ def tray():
     menu.addSeparator()
     group = QActionGroup(menu)
     choices = {}
-    for mode, label in (("ci", "CI"), ("gaming", "Gaming: open Big Picture"), ("ai", "AI: all of atlas")):
+    for mode, label in (
+        ("ci", "CI"),
+        ("agents", "Agents: CI paused"),
+        ("gaming", "Gaming: open Big Picture"),
+        ("ai", "AI: all of atlas"),
+    ):
         action = QAction(label, menu, checkable=True)
         group.addAction(action)
         menu.addAction(action)
         choices[mode] = action
 
     def choose(mode):
-        argv = {"ci": ["ci"], "gaming": ["gaming"], "ai": ["ai"]}[mode]
         if mode == "ai":
             hold("manual")
         else:
-            main(argv)
+            main([mode])
         refresh()
 
     for mode, action in choices.items():
@@ -502,17 +535,22 @@ def main(argv):
             release(me)
     elif argv == ["gaming"]:
         write(request_file, "gaming")
-    elif argv == ["ci"]:
+    elif len(argv) == 1 and argv[0] in BASES:
         for name in ai_holders():
             release(name)
-        write(request_file, "ci")
+        write(base_file, argv[0])
+        write(request_file, argv[0])
     elif argv == ["tray"]:
         tray()
     elif argv in ([], ["status"]):
-        held = ai_holders()
-        print(read_mode() + (f" (ai held by {', '.join(held)})" if held else ""))
+        mode, held, base = read_mode(), ai_holders(), read_base()
+        print(
+            mode
+            + (f" (ai held by {', '.join(held)})" if held else "")
+            + (f", then {base}" if mode not in BASES else "")
+        )
     else:
-        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        print(__doc__.split("\n\n")[2], file=sys.stderr)
         return 2
     return 0
 

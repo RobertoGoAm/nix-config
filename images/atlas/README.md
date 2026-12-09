@@ -63,7 +63,7 @@ systemctl --user status atlas-mode           # active
 The runners themselves are set up from singularity (`make runners-up`), with the App key in
 `~/.config/singularity/runners`.
 
-## CI, gaming, or AI
+## CI, agents, gaming, or AI
 
 atlas runs CI unless something needs it more. `atlas-mode`, a user service from the
 home-manager layer, decides, keeps the mode in `$XDG_RUNTIME_DIR/atlas-mode/mode`, and runs
@@ -71,25 +71,34 @@ home-manager layer, decides, keeps the mode in `$XDG_RUNTIME_DIR/atlas-mode/mode
 hook in:
 
 - **ci**, the default. AI work usually runs alongside the runners.
+- **agents** is asked for, when there is more for the agents to do than for CI: CI pauses (its
+  running jobs finish and no new ones start) and the task sessions singularity's planning session
+  dispatches here have the machine.
 - **gaming** starts when an Xbox controller connects, which also opens Big Picture, or when a
-  Steam game starts. CI comes back when Big Picture closes with no game running, when the game
-  closes and no other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps
-  on its own.
+  Steam game starts. It ends when Big Picture closes with no game running, when the game closes
+  and no other starts within 90 seconds, or when atlas wakes from sleep. KDE never sleeps on its
+  own.
 - **ai** is asked for, for work that wants all of atlas: fine-tuning, image or video generation.
   It waits for CI's running jobs to finish (the hook returns once they have), and nothing
   automatic interrupts it, a controller included.
 
+ci and agents are the modes atlas comes back to. Gaming and ai end in whichever of the two was
+chosen last, and so does a reboot, as the choice is kept in `~/.local/state/atlas-mode/base`:
+CI stays paused until `atlas-mode ci`.
+
 ```bash
-atlas-mode ai -- python train.py    # wait for CI to drain, run it, then back to CI
-atlas-mode ai                       # hold ai until...
-atlas-mode ci                       # ...this
+atlas-mode agents                   # the agents from now on, CI paused, reboots included
+atlas-mode ci                       # CI from now on
+atlas-mode ai -- python train.py    # wait for CI to drain, run it, then back
+atlas-mode ai                       # hold ai until `atlas-mode ci` or `atlas-mode agents`
 atlas-mode gaming                   # as if a controller had connected
-atlas-mode status
+atlas-mode status                   # the mode, and the one it comes back to
 journalctl --user -u atlas-mode -f  # each switch, and why
 ```
 
-The mode also shows in KDE's panel, a letter on a colour (C blue, G green, A amber while CI
-drains and purple once AI has atlas), with the reason in its tooltip and a menu that switches it.
+The mode also shows in KDE's panel, a letter on a colour (C blue, A teal for the agents, G
+green, A amber while CI drains and purple once AI has atlas), with the reason in its tooltip and a
+menu that switches it.
 
 The V-Cache CCD is CPUs 0-7 and 16-23, so whatever keeps running while a game does belongs on
 8-15 and 24-31.
