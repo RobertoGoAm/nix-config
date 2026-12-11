@@ -17,3 +17,8 @@ result-*
 
 # Serena (MCP) project cache
 .serena/
+
+# Herdr mods: `herdr-app check` writes editor type stubs into the folder it
+# checks. They are the app's, regenerated on demand, and 800 KB each.
+modules/home-manager/features/cli/herdr-app/*/gpui-kit.d.ts
+modules/home-manager/features/cli/herdr-app/*/jsconfig.json

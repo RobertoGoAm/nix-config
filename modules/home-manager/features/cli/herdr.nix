@@ -239,8 +239,10 @@ in
 
   # A bottom bar with the model, the music and the inboxes
 
-  # =toolbar= takes the place of Herdr's status bar and keeps what it showed on
-  # the left (machine, branch, how many agents, how many need you). On the right:
+  # =toolbar= is a status bar along the bottom of the work area, where Herdr's
+  # own layout no longer has one, and shows on the left what Herdr's
+  # =workspace-status= bar did (machine, branch, how many agents, how many need
+  # you). On the right:
 
   # - For the focused Claude, whether it shows as chat or terminal (a chat pane
   #   counts as its agent), as a chip that switches between them, then its
@@ -427,7 +429,7 @@ in
   # again when it is focused (from its row, the picker or the attention jump),
   # and one switched back to its terminal stays there.
 
-  # =⌘⇧C= or the leader's =a c= opens it, and the same again goes back. A chat pane's header is =pane-plus=, a copy of Herdr's =pane= header that names
+  # =⌘⇧C= or the leader's =a c= opens it, and the same again goes back. A chat pane's header is =pane-plus=, a copy of Herdr's =sheet-pane= header that names
   # it after its agent. Model and effort stay
   # in the bottom bar.
 
@@ -481,10 +483,10 @@ in
   # one click away. Kanban and Backlog wait for =jira-board= to name the folder's
   # Jira project; Notes and the Jira tabs are for spaces on this computer.
 
-  # The tab bar is Herdr's own =tabs=, which names =new-menu= in its code, so
-  # =tabs-plus= is derived from it on every switch: a copy whose =+= opens
+  # The tab bar is Herdr's own =sheet-tabs=, which names =new-menu= in its code,
+  # so =tabs-plus= is derived from it on every switch: a copy whose =+= opens
   # =new-menu-plus=, in a popup tall enough for it. Should an update change that
-  # line, the copy is not made and the layout keeps Herdr's =tabs=.
+  # line, the copy is not made and the layout keeps Herdr's =sheet-tabs=.
 
   home.file.".config/herdr-app/mods/new-menu-plus" = {
     source = ./herdr-app/new-menu-plus;
@@ -494,13 +496,14 @@ in
   home.activation.herdrAppTabsPlus = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     app="$HOME/.config/herdr-app"
     open='openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })'
-    if [ -f "$app/mods/tabs/main.js" ] && grep -qF "$open" "$app/mods/tabs/main.js"; then
+    if [ -f "$app/mods/sheet-tabs/main.js" ] && grep -qF "$open" "$app/mods/sheet-tabs/main.js"; then
+      run rm -rf "$app/mods/tabs-plus"
       run mkdir -p "$app/mods/tabs-plus"
-      for f in "$app"/mods/tabs/*; do
+      for f in "$app"/mods/sheet-tabs/*; do
         case "$f" in */main.js) ;; *) run install -m 644 "$f" "$app/mods/tabs-plus/" ;; esac
       done
       ${lib.getExe pkgs.gnused} 's/openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 })/openOverlay({ mod: "new-menu-plus", kind: "popup", width: 250, height: 720 })/' \
-        "$app/mods/tabs/main.js" > "$app/mods/tabs-plus/main.js.new" \
+        "$app/mods/sheet-tabs/main.js" > "$app/mods/tabs-plus/main.js.new" \
         && run mv "$app/mods/tabs-plus/main.js.new" "$app/mods/tabs-plus/main.js"
     else
       run rm -rf "$app/mods/tabs-plus"
@@ -511,15 +514,18 @@ in
 
   # Layouts name their mods, and the shipped =main= layout is also rewritten on
   # every start, so a layout of its own, =herdr-plus=, is derived from it on
-  # every switch: the same tree with =agents-plus= in place of =agents=,
-  # =spaces-plus= in place of =spaces=, =tabs-plus= in place of =tabs= when it
-  # could be made, =pane-plus= in place of
-  # the =pane= header and =toolbar= in place of =workspace-status=, the
-  # =requests= panel added under the agents, and quieter
+  # every switch. =main= draws the whole sidebar with one mod, =sheet-side=, in
+  # a block per part (=top=, =spaces=, =agents=, =foot=). =herdr-plus= is the same
+  # tree with =spaces-plus= and =agents-plus= in the blocks of those two parts, the
+  # footer dropped, the =requests= panel added under the agents, =tabs-plus= in
+  # place of =sheet-tabs= when it could be made, =pane-plus= in place of the
+  # =sheet-pane= header, =toolbar= in the strip under the work area, and quieter
   # pane frames: no border on panes without the focus, and on the focused one
   # only an outline in the theme's dim colour, so a tab's only pane has none and a
   # split shows which pane is active. A chat is a second pane over its terminal,
-  # and Herdr frames that like a split: it gets the dim outline too. Deriving
+  # and Herdr frames that like a split: it gets the dim outline too. The "Search
+  # or run" box =sheet-side= draws above its spaces goes with them; =cmd-shift-p=
+  # still opens the same palette. Deriving
   # it each time keeps it in step with Herdr's updates to =main=; edits made to
   # =herdr-plus= from inside the app last until the next switch. Herdr picks the
   # file up live. The keys that drive =agents-plus= reach it only while a layout
@@ -533,7 +539,7 @@ in
       first=; [ -f "$app/layouts/herdr-plus.json" ] || first=1
       tabsplus=false; [ -f "$app/mods/tabs-plus/main.js" ] && tabsplus=true
       tmp="$(mktemp)"
-      if ${lib.getExe pkgs.jq} --argjson tabsplus "$tabsplus" 'walk(if type == "object" and .mod == "tabs" and $tabsplus then .mod = "tabs-plus" else . end) | walk(if type == "object" and has("children") then .children |= map(select(.id? != "sidebar-footer")) else . end) | walk(if type == "object" and .mod == "agents" then .mod = "agents-plus" elif type == "object" and .mod == "spaces" then .mod = "spaces-plus" elif type == "object" and .mod == "pane" then .mod = "pane-plus" elif type == "object" and .mod == "workspace-status" then .mod = "toolbar" elif type == "object" and has("focus") and has("border") then .lone = false | .border = { width: 1, color: "background" } | .focus = { width: 1, color: "dim" } else . end) | walk(if type == "object" and .id == "sidebar-lists" and ([.children[]?.id] | index("requests") | not) then .children += [{ id: "requests", type: "block", size: { weight: 1 }, min: 36, content: { mod: "requests" } }] else . end) | walk(if type == "object" and (.id == "agents" or .id == "requests") and has("min") then .min = 36 else . end)' \
+      if ${lib.getExe pkgs.jq} --argjson tabsplus "$tabsplus" 'walk(if type == "object" and .mod == "sheet-tabs" and $tabsplus then .mod = "tabs-plus" else . end) | walk(if type == "object" and has("children") then .children |= map(select(.id? != "sidebar-footer")) else . end) | walk(if type == "object" and .mod == "sheet-side" and .props.part == "agents" then { mod: "agents-plus" } elif type == "object" and .mod == "sheet-side" and .props.part == "spaces" then { mod: "spaces-plus" } elif type == "object" and .mod == "sheet-pane" then .mod = "pane-plus" elif type == "object" and .id == "work-bottom" then { id: "status", type: "block", size: { px: 28 }, content: { mod: "toolbar" } } elif type == "object" and has("focus") and has("border") then .lone = false | .border = { width: 1, color: "background" } | .focus = { width: 1, color: "dim" } else . end) | walk(if type == "object" and .id == "sidebar-lists" and ([.children[]?.id] | index("requests") | not) then .children += [{ id: "requests", type: "block", size: { weight: 1 }, min: 36, content: { mod: "requests" } }] else . end) | walk(if type == "object" and (.id == "agents" or .id == "requests") and has("min") then .min = 36 else . end)' \
           "$app/layouts/main.json" > "$tmp"; then
         run install -m 644 "$tmp" "$app/layouts/herdr-plus.json"
         if [ -n "$first" ] && [ -S "$app/herdr-app.sock" ] && command -v herdr-app >/dev/null; then
