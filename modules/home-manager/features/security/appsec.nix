@@ -5,8 +5,7 @@
 # once rather than one =nix shell= at a time.
 
 # Imported by prometheus alone, not through features/security/default.nix:
-# SecLists and CodeQL come to about three and a half gigabytes between them,
-# which no other host has a use for.
+# SecLists alone is over a gigabyte, which no other host has a use for.
 
 # Three things the roadmap uses are deliberately not in this file:
 
@@ -17,6 +16,8 @@
 #   disabled its cask in September 2026 because the app fails the macOS
 #   Gatekeeper check, and nixpkgs' zap does not build on darwin. The image is
 #   also how the Builder track uses ZAP in CI.
+# - CodeQL is a Homebrew cask, in macos/prometheus/casks. nixpkgs' codeql
+#   packages GitHub's Linux bundles only, and the cask is GitHub's macOS bundle.
 # - semgrep, trivy and gitleaks are already installed by features/development.
 # - OWASP Juice Shop and the other vulnerable-by-design apps run as containers
 #   under OrbStack and are pulled on first run, so there is nothing to install.
@@ -47,18 +48,12 @@
 
     # osv-scanner checks dependencies against the OSV database. trufflehog and
     # betterleaks look for secrets -- betterleaks being the successor gitleaks' own
-    # authors point to, now that gitleaks is feature-frozen. CodeQL runs queries over
-    # a whole codebase.
-
-    # CodeQL is unfree, which the flake's allowUnfree already covers. Its terms allow
-    # it on open-source code and for research, which is how the roadmap uses it;
-    # running it over an employer's private code needs a GitHub Advanced Security
-    # licence.
+    # authors point to, now that gitleaks is feature-frozen. CodeQL, which runs
+    # queries over a whole codebase, comes from its cask.
 
     osv-scanner
     trufflehog
     betterleaks
-    codeql
   ];
 
   # SecLists at a stable path

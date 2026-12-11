@@ -122,6 +122,16 @@ in
 
         "burp-suite"
 
+        # CodeQL runs queries over a whole codebase, for the roadmap's Builder phase. A
+        # cask because nixpkgs' codeql packages GitHub's Linux bundles only; this is
+        # GitHub's own macOS bundle, and it links =codeql= into the Homebrew prefix.
+
+        # CodeQL's terms allow it on open-source code and for research, which is how the
+        # roadmap uses it; running it over an employer's private code needs a GitHub
+        # Advanced Security licence.
+
+        "codeql"
+
         # Social
 
         # Telegram for macOS, the AppKit client. nixpkgs has no package for it
