@@ -5,22 +5,22 @@
 
   inputs = {
 
-    # nixpkgs is held at 2026-11-05, the last revision darwin can build from cache
+    # nixpkgs follows nixpkgs-unstable
 
-    # Revisions after f9a75f41 bring a cargo setup hook that makes every Rust build
-    # use system libraries, which breaks codex and python's tree-sitter-language-pack
-    # until their fixes (nixpkgs 16b463698a and b99641c49d) are in a channel, and they
-    # have no darwin binaries for git-credential-manager and .NET 8, so a rebuild
-    # compiles .NET from source and its bootstrap hangs. Pinning the revision keeps
-    # =nix flake update= moving every other input while nixpkgs stays put.
+    # =nixpkgs-unstable= rather than =nixos-unstable=: it is the branch for systems
+    # that are not NixOS, which none of the hosts on this input is, and
+    # nixos-unstable only adds a wait for the NixOS tests. argos, the one NixOS
+    # system, takes its own release branch further down.
 
-    # Release it to the branch, =nixpkgs-unstable= rather than =nixos-unstable=, once
-    # =nixpkgs-unstable= contains both fixes and a =nix build --dry-run= of a darwin
-    # system lists no dotnet. nixpkgs-unstable is the branch for systems that are not
-    # NixOS, which none of these hosts is; nixos-unstable only waits for the NixOS
-    # tests.
+    # When a revision breaks a darwin build, hold the input at the last good
+    # revision -- a commit in place of the branch name -- rather than overlaying
+    # packages one by one, and move it back once a =nix build --dry-run= of a darwin
+    # system builds nothing heavy from source. home-manager and nix-darwin both
+    # follow master, which tracks this branch; a nixpkgs held on a release branch
+    # takes their matching release branches with it, or nix-darwin refuses to
+    # evaluate and home-manager warns on every switch.
 
-    nixpkgs.url = "github:nixos/nixpkgs/f9a75f41be3a74eab55d3a7679d34ad6cc0da977";
+    nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";
 
     firefox-addons = {
       url = "gitlab:rycee/nur-expressions?dir=pkgs/firefox-addons";
@@ -64,12 +64,8 @@
       url = "github:hraban/mac-app-util";
     };
 
-    # nix-darwin's release branch matching the nixpkgs above: master follows
-    # the next nixpkgs release (27.05 now), and nix-darwin refuses a nixpkgs of
-    # another release. Move it with nixpkgs when the pin is released.
-
     nix-darwin = {
-      url = "github:nix-darwin/nix-darwin/nix-darwin-26.11";
+      url = "github:nix-darwin/nix-darwin";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -182,18 +178,14 @@
           # Instantiate nixpkgs with config (vs raw legacyPackages) so standalone
           # home-manager hosts (perseus) allow unfree and permit the same insecure
           # package the macs do — checkov pulls python-ecdsa (CVE-2024-23342) — and
-          # carry the macs' overlays for what perseus installs too: aider-chat and
-          # posthog for aider, mcp-v1 for semgrep.
+          # carry the macs' overlays for what perseus installs too.
 
           pkgs = import nixpkgs {
             inherit system;
             overlays = [
-              outputs.overlays.aider-chat
               outputs.overlays.check-pins
               outputs.overlays.lit-tangle
-              outputs.overlays.mcp-v1
               outputs.overlays.opengrep
-              outputs.overlays.posthog
               outputs.overlays.tuicr-colemak
               outputs.overlays.tuicr-chunks
             ];

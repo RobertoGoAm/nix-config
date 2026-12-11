@@ -15,10 +15,6 @@
 
   warpd = import ./warpd.nix;
 
-  # jellyfin-ffmpeg: ffmpeg's VERSION file shadows libc++'s <version> on macOS
-
-  jellyfin-ffmpeg = import ./jellyfin-ffmpeg.nix;
-
   # lit-tangle: regenerates this repo's .nix from the literate org...
 
   # lit-tangle: regenerates this repo's .nix from the literate org sources.
@@ -45,14 +41,6 @@
 
   container-picker = import ./container-picker.nix;
 
-  # posthog: nixpkgs marks it broken over a test dependency
-
-  posthog = import ./posthog.nix;
-
-  # aider-chat: four litellm exceptions nixpkgs' patch does not list yet
-
-  aider-chat = import ./aider-chat.nix;
-
   # tuicr-colemak: tuicr moves on hnei, as nvim does on a Colemak board
 
   tuicr-colemak = import ./tuicr-colemak.nix;
@@ -60,10 +48,6 @@
   # tuicr-chunks: tuicr marks one edit, or one =V= selection, reviewed
 
   tuicr-chunks = import ./tuicr-chunks.nix;
-
-  # mcp-v1: the consumers nixpkgs has not ported to mcp 2.x
-
-  mcp-v1 = import ./mcp-v1.nix;
 
   # opengrep: semgrep's rules without a Python to run them
 

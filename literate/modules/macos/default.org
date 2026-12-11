@@ -251,19 +251,15 @@ was removed upstream in favour of this option).
 
     nixpkgs = {
       overlays = [
-        outputs.overlays.aider-chat
         outputs.overlays.browser-gt-extension
         outputs.overlays.check-pins
         outputs.overlays.container-picker
-        outputs.overlays.jellyfin-ffmpeg
         outputs.overlays.lit-tangle
-        outputs.overlays.mcp-v1
         outputs.overlays.nix-preflight
         outputs.overlays.opengrep
         outputs.overlays.spotify-ctl
         outputs.overlays.tab-suspender
         outputs.overlays.pin-prefs
-        outputs.overlays.posthog
         outputs.overlays.tuicr-colemak
         outputs.overlays.tuicr-chunks
         outputs.overlays.warpd
@@ -281,6 +277,19 @@ bumping its default python (3.13 -> 3.14 renamed the derivation).
 
 #+begin_src nix
         allowInsecurePredicate = pkg: builtins.elem (lib.getName pkg) [ "ecdsa" ];
+#+end_src
+
+* flask-wtf is marked broken over a version check that was wrong
+
+calibre-web, on vulcan, needs flask-wtf, which nixpkgs marked broken on
+2026-11-16 for any wtforms below 3.3.0 while its own wtforms is 3.2.1. It builds
+and passes its tests against 3.2.1 all the same, and nixpkgs master dropped the
+mark on 2026-12-09 (=e97134b5f1=). "warn" lets it evaluate until that commit
+reaches nixpkgs-unstable; delete this line once the evaluation of vulcan stops
+printing the warning.
+
+#+begin_src nix
+        problems.handlers.flask-wtf.broken = "warn";
       };
       hostPlatform = system;
     };
