@@ -77,27 +77,15 @@ let
 
   identityPins = key: (identities.${key} or { }).pins or [ ];
 
-  # Zen identifies a pin by a v4 UUID and will not take a pin without one.
-  # Deriving it rather than writing one out by hand keeps the pin lists to the
-  # two fields that carry meaning, and keeps the id stable: the same pin is the
-  # same id across rebuilds, so Zen updates it in place instead of growing a
-  # second copy beside it.
-  #
-  # The container is part of what is hashed, not just the URL. Two identities
-  # can pin the same address -- both of these open the same Meet landing page --
-  # and an id derived from the URL alone would make those one pin, which the
-  # module rejects outright rather than silently merging.
-
-  pinId =
-    container: url:
-    let
-      h = builtins.hashString "sha256" "${toString container}|${url}";
-      part = start: len: builtins.substring start len h;
-    in
-    "${part 0 8}-${part 8 4}-4${part 13 3}-a${part 17 3}-${part 20 12}";
-
   # Pins are declared as a list so they keep their order; the attribute name is
   # the title Zen shows, and the position is where it sits in the strip.
+  #
+  # No pin and no space sets an ~id~. The module derives each one from the
+  # attribute path -- a pin's from its space's id and its title -- so the same
+  # pin keeps the same id across rebuilds and Zen updates it in place, and the
+  # Meet pin that two spaces both declare is two pins rather than one. Renaming
+  # a space or a pin title changes its id; the module's id ledger carries the
+  # live tab across on the next switch.
 
   mkPins =
     container: entries:
@@ -107,7 +95,6 @@ let
         lib.nameValuePair entry.title {
           inherit container position;
           inherit (entry) url;
-          id = pinId container entry.url;
         }
       ) entries
     );
@@ -460,7 +447,6 @@ in
 
       spaces = {
         Personal = {
-          id = "76b6baa5-dafa-4b86-8f2e-5240f05dddc7";
           position = 0;
           icon = "🏠";
           container = 1;
@@ -492,7 +478,6 @@ in
 
         Work = {
           name = identityName "work" "Work";
-          id = "ff0fd16a-4226-48b9-8911-3a0cc6235304";
           position = 1;
           icon = "💼";
           container = 2;
@@ -518,7 +503,6 @@ in
 
         Client = {
           name = identityName "client" "Client";
-          id = "3a3bb718-f2c3-41ae-a000-64a915c26514";
           position = 2;
           icon = "🤝";
           container = 3;
