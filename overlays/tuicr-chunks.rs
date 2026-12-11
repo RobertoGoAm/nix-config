@@ -233,6 +233,7 @@ mod chunk_split_tests {
                 DiffLine {
                     origin,
                     content: content.to_string(),
+                    raw_content: None,
                     old_lineno,
                     new_lineno,
                     highlighted_spans: None,

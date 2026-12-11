@@ -48,8 +48,8 @@ let
     substituteInPlace $out/tuicr-wrapper-orca.sh \
       --subst-var-by runtimePath ${lib.makeBinPath [ pkgs.jq ]}
     substituteInPlace $out/SKILL.md --replace-fail \
-      'launch tuicr in cmux, tmux, Zellij, or Herdr when' \
-      'launch tuicr in Orca, cmux, tmux, Zellij, or Herdr when'
+      'launch tuicr in cmux, Rex, tmux, Zellij, or Herdr when' \
+      'launch tuicr in Orca, cmux, Rex, tmux, Zellij, or Herdr when'
     awk -v row='| `$ORCA_AGENT_SESSION_ID` is set | Run `tuicr-wrapper-orca.sh /path/to/repo -- <scope>` (see **Orca** below) |' \
       -v app='| `$HC_TERMINAL_ID` is set and `$HERDR_ENV` is not | Open a pane with `hc run` in your own tab (see **Herdr desktop** below) |' '
       index($0, "| `$CMUX_WORKSPACE_ID` is set |") == 1 { print row; print app; found = 1 }

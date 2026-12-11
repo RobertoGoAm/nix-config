@@ -58,11 +58,18 @@ One diff-watch test asserts the behaviour this replaces, that a reviewed hunk
 which gains a line loses its mark outright, so it is skipped; the model tests
 cover the grown hunk instead.
 
+A suggestion (=s= in visual mode) has to stay inside one hunk, because the forge
+anchors it to one. With the hunks split, two edits with unchanged lines between
+them are two pieces, so a suggestion across both is refused with tuicr's own
+warning, and the test that selects exactly that is skipped. A suggestion on
+each piece still works.
+
 #+begin_src nix
 final: prev: {
   tuicr = prev.tuicr.overrideAttrs (old: {
     checkFlags = (old.checkFlags or [ ]) ++ [
       "--skip=app::tests::diff_watch_tests::should_unmark_only_the_edited_hunk_when_a_watch_tick_changes_it"
+      "--skip=app::tests::sbs_comment_side_tests::visual_suggestion_allows_context_between_added_blocks"
     ];
     postPatch = (old.postPatch or "") + ''
       for backend in src/vcs/git/diff.rs src/vcs/diff_parser.rs; do
@@ -87,8 +94,8 @@ final: prev: {
         'let valid_hunks: BTreeSet<_> = file.hunk_review_keys().into_iter().collect();' \
         'let mut valid_hunks: BTreeSet<_> = file.hunk_review_keys().into_iter().collect(); valid_hunks.extend(file.reviewed_range_keys(&review.reviewed_hunks));'
       substituteInPlace src/ui/status_bar.rs --replace-fail \
-        'c/\u{21b5} comment \u{00b7} y yank' \
-        'c/\u{21b5} comment \u{00b7} R reviewed \u{00b7} y yank'
+        's suggest \u{00b7} y yank' \
+        's suggest \u{00b7} R reviewed \u{00b7} y yank'
       substituteInPlace src/ui/help_popup.rs --replace-fail \
         'Span::raw("Create comment for selected range"),' \
         'Span::raw("Create comment for selected range; R marks it reviewed"),'
