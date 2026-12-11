@@ -516,6 +516,7 @@ in
   programs.gh.package = pkgs.symlinkJoin {
     name = "gh-without-wallet";
     paths = [ pkgs.gh ];
+    meta.mainProgram = "gh";
     nativeBuildInputs = [ pkgs.makeWrapper ];
     postBuild = ''
       wrapProgram $out/bin/gh --set DBUS_SESSION_BUS_ADDRESS disabled:
