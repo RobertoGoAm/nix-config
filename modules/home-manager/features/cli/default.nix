@@ -20,6 +20,7 @@
     ./aider.nix
     ./devcontainer.nix
     ./opencode.nix
+    ./pi.nix # pi, the minimal coding-agent harness
     ./ripgrep.nix
     ./ssh.nix
     ./starship.nix
