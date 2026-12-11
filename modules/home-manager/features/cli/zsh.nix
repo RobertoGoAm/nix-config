@@ -220,6 +220,31 @@
         check-pins "$CONFIG_DIR" || true
       };
 
+      # What one build is doing, from its log: how much of what nix said it
+      # would build and fetch it has, and the derivation or path it is on now.
+      # nix-build-all shows this for each host every few seconds while they run.
+      _nix_build_now() {
+        local log=$1 planned_b planned_f built fetched now
+        if ! command grep -qE "^(building|copying path) '|will be (built|fetched)" "$log" 2>/dev/null; then
+          now=$(command grep -v '^[[:space:]]*$' "$log" 2>/dev/null | tail -n 1)
+          print -r -- "''${now:-starting}"
+          return
+        fi
+        planned_b=$(command grep -oE "these [0-9]+ derivations will be built|this derivation will be built" "$log" |
+          awk '{ s += ($1 == "this") ? 1 : $2 } END { print s + 0 }')
+        planned_f=$(command grep -oE "these [0-9]+ paths will be fetched|this path will be fetched" "$log" |
+          awk '{ s += ($1 == "this") ? 1 : $2 } END { print s + 0 }')
+        built=$(command grep -c "^building '" "$log")
+        fetched=$(command grep -c "^copying path '" "$log")
+        now=$(command grep -E "^(building|copying path) '" "$log" | tail -n 1 |
+          sed -E "s|^building '/nix/store/[a-z0-9]{32}-|building |; s|^copying path '/nix/store/[a-z0-9]{32}-|fetching |; s|'.*||; s|\\.drv$||")
+        local -a parts
+        (( built || planned_b )) && parts+=( "built $built''${''${planned_b:#0}:+/$planned_b}" )
+        (( fetched || planned_f )) && parts+=( "fetched $fetched''${''${planned_f:#0}:+/$planned_f}" )
+        [[ -n $now ]] && parts+=( "$now" )
+        print -r -- "''${(j: · :)parts}"
+      }
+
       # Every machine at once, all on this Mac's flake.lock: vulcan's and atlas's
       # checkouts are fast-forwarded to origin with their own lock set aside and
       # this one copied in, so an input bumped here (nix-update-all) never stops
@@ -230,7 +255,9 @@
       # argos-deploy, which builds and switches on argos itself with no
       # password (the committed tree: a lock nix-update-all just bumped reaches
       # it once committed). Each writes to a log of its own, so their output
-      # never interleaves. Only then, one after
+      # never interleaves, and while they run a line per host, redrawn every
+      # few seconds, says how long it has taken and what it is building or
+      # fetching. Only then, one after
       # the other, the two Macs activate, as each asks for its sudo password and
       # two prompts can't share one terminal. A failed build shows the end of
       # its log and nothing is activated.
@@ -267,9 +294,39 @@
         argos-deploy >"$logs/argos.log" 2>&1 &
         local p4=$!
 
-        for name pid in "$host" $p1 vulcan $p2 atlas $p3 argos $p4; do
-          if wait $pid; then
-            echo "  ✓ $name"
+        local -A pid rc took
+        local -a order=( "$host" vulcan atlas argos )
+        pid=( "$host" $p1 vulcan $p2 atlas $p3 argos $p4 )
+        local start=$SECONDS drawn=0 line mark e
+        while :; do
+          for name in $order; do
+            if [[ -z ''${rc[$name]} ]] && ! kill -0 ''${pid[$name]} 2>/dev/null; then
+              wait ''${pid[$name]}
+              rc[$name]=$?
+              took[$name]=$(( SECONDS - start ))
+            fi
+          done
+          if [[ -t 1 ]]; then
+            (( drawn )) && printf '\e[%dA' $drawn
+            for name in $order; do
+              if [[ -n ''${rc[$name]} ]]; then
+                e=''${took[$name]}
+                (( rc[$name] == 0 )) && mark="✓" || mark="✗"
+                line="  $mark ''${(r:11:)name} $(printf '%02d:%02d' $(( e / 60 )) $(( e % 60 )))"
+              else
+                e=$(( SECONDS - start ))
+                line="  ⏳ ''${(r:11:)name} $(printf '%02d:%02d' $(( e / 60 )) $(( e % 60 )))  $(_nix_build_now "$logs/$name.log")"
+              fi
+              printf '\e[K%s\n' "''${line[1,COLUMNS-3]}"
+            done
+            drawn=''${#order}
+          fi
+          (( ''${#rc} == ''${#order} )) && break
+          sleep 3
+        done
+        for name in $order; do
+          if (( rc[$name] == 0 )); then
+            [[ -t 1 ]] || echo "  ✓ $name"
           else
             echo "  ✗ $name, the end of $logs/$name.log:"
             tail -n 15 "$logs/$name.log" | sed 's/^/      /'
