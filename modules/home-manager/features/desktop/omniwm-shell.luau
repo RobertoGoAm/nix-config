@@ -1,0 +1,42 @@
+return {
+    profiles = {
+        default = {
+            theme = "tokyo-night",
+            workspaceBar = {
+                fullWidth = false,
+                reserveLayoutSpace = true,
+                yOffset = -5,
+                height = 26,
+                showFloatingWindows = true,
+                deduplicateAppIcons = false,
+                systemStatsButton = false,
+                notificationBadges = "dot",
+                position = "belowMenuBar",
+            },
+            priority = {
+                "workspaces",
+                "apple-menu",
+                "clock",
+                "control-center",
+                "omniwm",
+                "hidden-bar",
+                "battery-details",
+                "wifi",
+                "app-menu",
+                "volume",
+                "notifications",
+                "scratchpads",
+                "system-stats",
+                "media",
+                "active-window",
+            },
+            center = {},
+            leading = {
+                "omniwm",
+                "apple-menu",
+                "workspaces",
+            },
+            trailing = {},
+        },
+    },
+}

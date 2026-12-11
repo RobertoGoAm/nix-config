@@ -32,16 +32,23 @@ manager simply does not manage anything.
   };
 #+end_src
 
-* The settings file is OmniWM's own, with a few deliberate edits
+* The settings files are OmniWM's own, with a few deliberate edits
 
-Not a file written from scratch. OmniWM's README documents its behaviour and
-its GUI rather than the key names, and a key invented against those does not
-fail -- it is ignored, and the setting silently does not apply. What is tracked
-here is the file OmniWM itself wrote on its first run, which is the schema
-exactly as it round-trips, with the deliberate changes below on top. The path form
-is what upstream recommends for this, and the module re-links it on every
-switch because OmniWM replaces the link with a regular file whenever its GUI
-saves.
+Not files written from scratch. A key invented against OmniWM's documentation
+rather than its schema is at best rejected and at worst ignored, so what is
+tracked here is what OmniWM itself wrote, with the deliberate changes below on
+top.
+
+Since 0.9.0 OmniWM keeps its settings in Luau. =omniwm-settings.luau= is
+=~/.config/omniwm/settings.luau=: OmniWM converted the TOML this module used to
+carry into it, carrying every edit below across, and the GUI changes made
+afterwards are in it too. OmniWM only converts when the Luau file is missing, so
+from then on the TOML is not read at all; it is left on disk, as OmniWM leaves
+it, and nothing here writes it any more.
+
+The bar moved with it. 0.9.0 draws it with OmniShell, whose layout, theme and
+bar options live per style in =~/.config/omniwm/shell/shell.luau=, tracked as
+=omniwm-shell.luau=.
 
 ** The eight directional keys, as aerospace bound them
 
@@ -62,7 +69,7 @@ and none outer. This keeps the spacing that was there before rather than the
 one that came with the new manager.
 
 At the screen edges the two add up to twenty: the niri layout's "Gaps at
-Screen Edges" (=[niri] edgeGaps=) is on, so the inner gap is added to the
+Screen Edges" (=niri.edgeGaps=) is on, so the inner gap is added to the
 outer margin there, which is the look this config has always had. The key
 only exists from OmniWM 0.7.6's settings schema 4, where the file was
 refreshed from; an older file without it got the switch turned on by
@@ -70,9 +77,9 @@ OmniWM's migration, which is how the twenty came about in the first place.
 
 ** Empty workspaces off the bar
 
-=hideEmptyWorkspaces= ships =false=, so the bar drew all five workspaces
-whether or not anything was on them, and "Main" sat there empty for most of a
-day. On, the bar lists only the workspaces that have windows. They all still
+=workspaceBar.hideEmptyWorkspaces= ships =false=, so the bar drew all five
+workspaces whether or not anything was on them, and "Main" sat there empty for
+most of a day. On, the bar lists only the workspaces that have windows. They all still
 exist -- =Option+1..9= still switches to any of them -- they are only left
 out of the bar until something lands there.
 
@@ -82,10 +89,8 @@ out of the bar until something lands there.
 settings, and it defaults on. The workspace bar already runs across the menu
 bar, so the icon beside it was a second place for the same information.
 
-Added by hand rather than edited, because the key is not in the file OmniWM
-wrote. It is the fourth field of =[statusBar]=; the other three are already
-here, and they describe what the item draws beside the icon -- with the icon
-off there is nothing left for them to apply to.
+It was added by hand to the TOML, because OmniWM did not write the key until
+it was changed, and the conversion to Luau kept it.
 
 ** The CLI needs the socket
 
@@ -111,6 +116,16 @@ So the rules below read 1 to 5, and the mapping is the workspace list further
 down: 1 Main, 2 Code, 3 Work, 4 Media, 5 Productivity. Orca and Herdr, where the coding agents
 run, go to Code with the editors and terminals.
 
+** No Control Center on the bar
+
+The style's bar keeps three lanes, =leading=, =center= and =trailing=, and
+OmniShell's own defaults fill =trailing= with media, notifications, volume, Wi-Fi,
+battery, the Control Center and the clock. macOS's menu bar already has every
+one of those, so the profile clears the lane. An empty lane is an empty list,
+not a missing one: OmniWM reads ={}= over a default list as "nothing here"
+rather than falling back to the defaults, and the bar keeps only the OmniWM
+menu, the Apple menu and the workspaces, on the left.
+
 ** Copied, not linked
 
 =programs.omniwm.settings= would take this path and symlink it in, which is
@@ -128,9 +143,10 @@ first.
 #+begin_src nix
   home.activation.omniwmSettings = lib.mkIf (config.programs.omniwm.enable) (
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run mkdir -p "${config.xdg.configHome}/omniwm"
-      run cp -f ${./omniwm-settings.toml} "${config.xdg.configHome}/omniwm/settings.toml"
-      run chmod u+w "${config.xdg.configHome}/omniwm/settings.toml"
+      run mkdir -p "${config.xdg.configHome}/omniwm/shell"
+      run cp -f ${./omniwm-settings.luau} "${config.xdg.configHome}/omniwm/settings.luau"
+      run cp -f ${./omniwm-shell.luau} "${config.xdg.configHome}/omniwm/shell/shell.luau"
+      run chmod u+w "${config.xdg.configHome}/omniwm/settings.luau" "${config.xdg.configHome}/omniwm/shell/shell.luau"
     ''
   );
 }

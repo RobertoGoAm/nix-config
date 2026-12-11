@@ -43,9 +43,10 @@
 
   home.activation.omniwmSettings = lib.mkIf (config.programs.omniwm.enable) (
     lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-      run mkdir -p "${config.xdg.configHome}/omniwm"
-      run cp -f ${./omniwm-settings.toml} "${config.xdg.configHome}/omniwm/settings.toml"
-      run chmod u+w "${config.xdg.configHome}/omniwm/settings.toml"
+      run mkdir -p "${config.xdg.configHome}/omniwm/shell"
+      run cp -f ${./omniwm-settings.luau} "${config.xdg.configHome}/omniwm/settings.luau"
+      run cp -f ${./omniwm-shell.luau} "${config.xdg.configHome}/omniwm/shell/shell.luau"
+      run chmod u+w "${config.xdg.configHome}/omniwm/settings.luau" "${config.xdg.configHome}/omniwm/shell/shell.luau"
     ''
   );
 }
