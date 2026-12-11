@@ -55,6 +55,11 @@ let
   # The key reaches curl through a config on stdin rather than =-u=, which would
   # put it in the process list.
 
+  # OPNsense refuses about one API connection in six outright, a few milliseconds
+  # in, while its web pages load every time. A refused connection never sent the
+  # request, so curl retries it, a second apart, even for the call that wakes a
+  # host: nothing has been asked of OPNsense yet when it is refused.
+
   wol = pkgs.writeShellApplication {
     name = "wol";
     runtimeInputs = [
@@ -76,6 +81,7 @@ let
         local out rc=0
         out=$(printf 'user = "%s"\n' "$(cat "$dir/opnsense_wol_auth")" |
           curl --config - --silent --show-error --fail-with-body --max-time 15 \
+            --retry 4 --retry-delay 1 --retry-connrefused \
             --insecure --pinnedpubkey "$pin" "$@") || rc=$?
         if [ "$rc" = 90 ]; then
           echo "wol: OPNsense's certificate is not the pinned one. If OPNsense made a new one, store its pin again as opnsense_pin." >&2
