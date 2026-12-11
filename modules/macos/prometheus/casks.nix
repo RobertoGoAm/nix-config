@@ -152,10 +152,25 @@ in
         "swiftbar" # menu bar status plugins, declared in features/desktop/swiftbar
         "via"
         "vorssaint" # cask for vorssaint-utils: keep-awake, volume mixer, system monitor
-
-        # Machine-local extras (see ~/.config/nix-secrets/work-extras.nix)
-
       ]
+
+      # Raycast comes from its cask, and not greedy
+
+      # Raycast updates itself, and the nixpkgs package trails it by months: nixpkgs
+      # had 2.10.1 while Raycast had moved itself to 2.16. Installed from nixpkgs,
+      # every switch put 2.10.1 back, which cannot read the databases 2.16 migrated,
+      # so Raycast reset them and its settings, clipboard and AI chats with them. Its
+      # own log says so: "Resetting Main database".
+
+      # The cask is Raycast's own build and lets it update in place. It is left out
+      # of the greedy list on purpose: a greedy upgrade would replace a Raycast that
+      # has updated itself past the cask's version with the cask's, which is the same
+      # downgrade.
+
+      ++ [ "raycast" ]
+
+      # Machine-local extras (see ~/.config/nix-secrets/work-extras.nix)
+
       ++ private.macCasks;
 
     # These app IDs are from using the mas CLI app

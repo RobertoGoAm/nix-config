@@ -101,7 +101,6 @@ in
 #+begin_src nix
       anki-bin
       notion-app
-      raycast
 #+end_src
 
 * Media

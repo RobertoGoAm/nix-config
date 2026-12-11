@@ -89,7 +89,6 @@ in
 
       anki-bin
       notion-app
-      raycast
 
       # Media
 
