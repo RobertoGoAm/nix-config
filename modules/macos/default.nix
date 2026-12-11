@@ -17,6 +17,7 @@
     inputs.nix-homebrew.darwinModules.nix-homebrew
     inputs.sops-nix.darwinModules.sops
     ../homebrew/homebrew.nix
+    ./services/wol
   ]
   ++ (
 

@@ -183,7 +183,8 @@ crash; atlas-guard counts the boot as `unclean`.
 on one (`/etc/NetworkManager/conf.d/50-atlas-wake-on-lan.conf`). atlas sits on its own VLAN, so
 a packet sent from the Macs or vulcan never reaches it; OPNsense sends it, from Services → Wake on
 LAN (the `os-wol` plugin), on atlas's VLAN interface, to the MAC address
-`cat /sys/class/net/enp5s0/address` prints. A frozen atlas ignores a magic packet: that is the
+`cat /sys/class/net/enp5s0/address` prints. From a Mac, `wol atlas` asks OPNsense to send it,
+through the plugin's API (see `modules/macos/services/wol`). A frozen atlas ignores a magic packet: that is the
 plug's job.
 
 **In the firmware** (ASRock B850M Pro-A, F2 at boot), once:
