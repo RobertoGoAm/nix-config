@@ -35,6 +35,18 @@ in
 
   networking.hostName = "vulcan";
 
+  # vulcan comes back on its own
+
+  # vulcan is the server the other hosts lean on, with no one at it to press the
+  # power button. It starts again when power returns after a cut and when macOS
+  # freezes, and a magic packet on its wired port wakes it from sleep. An Apple
+  # silicon Mac does not wake from a packet once it is shut down, so the restart
+  # after a power cut is what brings it back from that.
+
+  power.restartAfterPowerFailure = true;
+  power.restartAfterFreeze = true;
+  networking.wakeOnLan.enable = true;
+
   system.defaults.dock.persistent-apps = [
     "/System/Applications/Calendar.app"
     "/System/Applications/System Settings.app"
