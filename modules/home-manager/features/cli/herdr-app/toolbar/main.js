@@ -56,7 +56,21 @@ function usageOf(json) {
   if (!r) return null;
   const when = (v) => (v == null ? null : typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : Date.parse(v) || null);
   const pct = (v) => (v == null || Number.isNaN(Number(v)) ? null : Math.round(Number(v)));
-  return { five: pct(r.five_hour?.used_percentage), fiveAt: when(r.five_hour?.resets_at), week: pct(r.seven_day?.used_percentage), weekAt: when(r.seven_day?.resets_at) };
+  // usage.json is as fresh as the last status line on that account. A window
+  // whose reset has passed since then is empty now, whatever it recorded.
+  const win = (w) => {
+    const at = when(w?.resets_at), used = pct(w?.used_percentage);
+    return at && at <= Date.now() ? { used: used == null ? null : 0, at: null } : { used, at };
+  };
+  const five = win(r.five_hour), week = win(r.seven_day);
+  return { five: five.used, fiveAt: five.at, week: week.used, weekAt: week.at };
+}
+
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function dayTime(at) {
+  if (!at) return "?";
+  const d = new Date(at), two = (n) => String(n).padStart(2, "0");
+  return `${DAYS[d.getDay()]} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 function untilText(at) {
@@ -222,10 +236,16 @@ export default class Toolbar extends View {
         })
         .when(Boolean(use && (use.five != null || use.week != null)), (el) => {
           const top = Math.max(use.five ?? 0, use.week ?? 0);
-          const parts = [use.five != null ? `5h ${use.five}%` : null, use.week != null ? `wk ${use.week}%` : null].filter(Boolean);
+          // The weekly window always says when it resets: that is what decides
+          // whether to spend it now or wait. The five-hour one only once it is
+          // half used, as it resets within hours anyway.
+          const parts = [
+            use.five != null ? `5h ${use.five}%${use.five >= 50 && use.fiveAt ? ` ↻${untilText(use.fiveAt)}` : ""}` : null,
+            use.week != null ? `wk ${use.week}%${use.weekAt ? ` ↻${untilText(use.weekAt)}` : ""}` : null,
+          ].filter(Boolean);
           return el.child(this.chip(t, "tb-usage", `◷ ${parts.join(" · ")}`, top >= 90 ? t.blocked : top >= 70 ? t.ansi3 : t.muted,
             () => exec("/usr/bin/open", ["https://claude.ai/settings/usage"]).catch(() => {}),
-            `Limits used on this account: 5-hour window resets in ${untilText(use.fiveAt)}, weekly in ${untilText(use.weekAt)}. Click: usage page`));
+            `Limits used on this account: 5-hour window resets ${dayTime(use.fiveAt)} (in ${untilText(use.fiveAt)}), weekly ${dayTime(use.weekAt)} (in ${untilText(use.weekAt)}). Click: usage page`));
         })
         .child(this.chip(t, "tb-model", `◆ ${m.model}`, t.foreground, leader(["a", "m"]), "Model of the focused Claude (⌘; a m)"))
         .child(this.chip(t, "tb-effort", `◔ ${m.effort}`, t.foreground, leader(["a", "E"]), "Effort of the focused Claude (⌘; a E)"))

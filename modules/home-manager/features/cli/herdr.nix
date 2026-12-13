@@ -256,11 +256,14 @@ in
   #   session started before that command falls back to the status line drawn on
   #   the screen, effort as =default= when it leaves it out. Clicking either opens
   #   the leader on that group.
-  #   Beside the account, how much of its limits is used: =◷ 5h 23% · wk 41%=,
-  #   amber from 70% and red from 90%, with when each window resets in the
-  #   tooltip; clicking opens the usage page. Claude Code hands those figures
-  #   only to the status line, which keeps them in the account's =usage.json=
-  #   (=claude.org=), so the chip reads that file on the agent's machine.
+  #   Beside the account, how much of its limits is used and when the week
+  #   starts over: =◷ 5h 23% · wk 41% ↻2d 15h=, amber from 70% and red from 90%.
+  #   The five-hour window adds its own countdown once it is half used, the
+  #   tooltip gives both resets as a day and time, and clicking opens the usage
+  #   page. Claude Code hands those figures only to the status line, which keeps
+  #   them in the account's =usage.json= (=claude.org=), so the chip reads that
+  #   file on the agent's machine, and a window whose reset has passed since the
+  #   file was written shows as empty rather than as its old figure.
   # - Spotify: previous, play or pause, next, and what is playing, through
   #   =spotify-ctl= (=pkgs/spotify-ctl.py=), the Web API client the Emacs mode
   #   line and the menu bar read. It reaches whichever Connect device is active,
