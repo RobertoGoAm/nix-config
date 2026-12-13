@@ -220,6 +220,44 @@ for line in (env("PS_DATA") or "").splitlines():
     total[0] += rss_kib
     total[1] += pcpu
 
+# ---- Claude limits ----------------------------------------------------------
+# Claude Code's status line writes each account's limits to usage.json in the
+# config folder that account runs under (claude.org): a used percentage and a
+# reset time for the five-hour and the weekly window. Nothing else states them,
+# so these are as fresh as the last Claude session on that account, and a
+# window whose reset time has passed since then reads as reset rather than as
+# its old percentage.
+CLAUDE_ACCOUNTS = (("Personal", "~/.claude"), ("Work", "~/.claude-work"))
+WINDOWS = (("seven_day", "week"), ("five_hour", "5h"))
+
+
+def until(seconds):
+    days, rest = divmod(int(seconds), 86400)
+    hours, rest = divmod(rest, 3600)
+    return f"{days}d {hours}h" if days else f"{hours}h {rest // 60}m" if hours else f"{rest // 60}m"
+
+
+claude = []
+now_s = datetime.datetime.now().timestamp()
+for label, folder in CLAUDE_ACCOUNTS:
+    try:
+        with open(os.path.expanduser(f"{folder}/usage.json")) as f:
+            data = json.load(f)
+    except Exception:
+        continue
+    limits = {}
+    for key, short in WINDOWS:
+        window = (data.get("rate_limits") or {}).get(key)
+        if not window:
+            continue
+        resets = window.get("resets_at")
+        if resets and resets <= now_s:
+            limits[short] = (0, None)
+        else:
+            limits[short] = (window.get("used_percentage", 0), resets)
+    if limits:
+        claude.append((label, limits, data.get("at")))
+
 # ---- rotating title lines -------------------------------------------------
 if metrics:
     mem = metrics["memory"]
@@ -243,6 +281,17 @@ if backup_age_h is not None:
     # an age, and in a rotating slot four characters of nothing is four
     # characters everything to the left of the item shifts by.
     print(f"⏱ backup {backup_line.removesuffix(' ago')}")
+
+# A weekly limit three-quarters spent is worth a glance before starting
+# something long; below that it would only be a number that never changes. The
+# fullest account, with when it resets, as the weekday alone: the day is what
+# decides whether to wait, and the hour is one click away below.
+tight = [(used, label, resets) for label, limits, _ in claude
+         for short, (used, resets) in limits.items() if short == "week" and used >= 75]
+if tight:
+    used, label, resets = max(tight)
+    day = datetime.datetime.fromtimestamp(resets).strftime("%a") if resets else "?"
+    print(f"✳ {label[0]} {used:.0f}% ↻{day}" + (" | color=red" if used >= 90 else ""))
 
 # The heaviest thing on the machine right now — the question you actually have
 # when the fans spin up, answered without opening anything.
@@ -299,6 +348,22 @@ for name, mins in vulcan_jobs:
     print(f"--vulcan {name}: {age} ago")
 print(f"--Run now | bash=/bin/launchctl param1=kickstart param2=-k param3=gui/{os.getuid()}/org.nix-community.home.restic-backup terminal=false refresh=true")
 print("--Open log | bash=/bin/sh param1=-c param2='tail -40 ~/Library/Logs/restic-backup.out.log' terminal=true")
+
+if claude:
+    summary = " · ".join(f"{label[0]} {limits['week'][0]:.0f}%" for label, limits, _ in claude if "week" in limits)
+    print(f"Claude week {summary}")
+    for label, limits, at in claude:
+        print(f"--{label}" + (f" · seen {ago(now_s - at)} ago" if at else ""))
+        for short in ("week", "5h"):
+            if short not in limits:
+                continue
+            used, resets = limits[short]
+            colour = " | color=red" if used >= 90 else " | color=orange" if used >= 75 else ""
+            if resets is None:
+                print(f"----{short}: reset since last seen")
+            else:
+                when = datetime.datetime.fromtimestamp(resets).strftime("%a %d %b %H:%M")
+                print(f"----{short}: {used:.0f}% used, {100 - used:.0f}% left · resets {when} (in {until(resets - now_s)}){colour}")
 
 net_ok = env("NET_CODE") == "204"
 print(f"Network {env('IFACE','?')} {'ok' if net_ok else 'DOWN'}")
