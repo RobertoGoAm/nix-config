@@ -117,6 +117,76 @@ an old one.
   '';
 #+end_src
 
+* The free limit resets each account still holds
+
+Anthropic hands out free limit resets now and then, such as one Fable reset
+per Max account at a model launch: a grant that, spent with =/limit-reset=,
+clears the weekly limit. Claude Code shows them only inside that command, and
+the status line's stdin does not carry them, so the count comes from where
+Claude Code gets it: =GET /api/oauth/usage?cedar_ember=1= on
+=api.anthropic.com=, whose =cedar_ember= object lists the grants, how many
+resets each has left, whether one can be spent now, and until when.
+
+=claude-limit-resets= asks for each login folder there is (=~/.claude=,
+=~/.claude-work=) with that folder's own login, and keeps the answer in
+=limit-resets.json= beside its =usage.json=, where the Herdr toolbar reads it
+(=herdr.org=). The login is the one Claude Code keeps in the keychain: the
+item =Claude Code-credentials=, and for a folder named by =CLAUDE_CONFIG_DIR=
+the same name with the first eight hex digits of the folder path's SHA-256
+after a dash, as Claude Code names it. The item is read with =security=,
+the tool Claude Code itself writes it with, so macOS does not ask.
+
+The access token goes to curl on its standard input, never on a command line
+another process could list, and nothing prints it. A token past its expiry is
+skipped, not refreshed: refreshing would replace the login Claude Code holds,
+and Claude Code renews it on its own next request. The request carries Claude
+Code's user agent, which is how the server tells the CLI apart: without it the
+answer is that the account is ineligible on this surface. It is an internal
+endpoint, so a Claude Code release can change it; a reply without
+=cedar_ember= leaves the last file as it was.
+
+#+begin_src nix
+  limitResets = pkgs.writeShellApplication {
+    name = "claude-limit-resets";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.jq
+    ];
+    text = ''
+      url='https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1'
+      agent='claude-cli/${claudeCode.version} (external, cli)'
+      user=$(id -un)
+      for dir in "$HOME/.claude" "$HOME/.claude-work"; do
+        [ -d "$dir" ] || continue
+        if [ "$dir" = "$HOME/.claude" ]; then
+          item='Claude Code-credentials'
+        else
+          item="Claude Code-credentials-$(printf '%s' "$dir" | sha256sum | cut -c1-8)"
+        fi
+        token=$(/usr/bin/security find-generic-password -a "$user" -w -s "$item" 2>/dev/null |
+          jq -r '.claudeAiOauth | select((.expiresAt // 0) / 1000 > now + 60) | .accessToken // empty' 2>/dev/null) || token=""
+        if [ -z "$token" ]; then
+          echo "$dir: no current login; Claude Code renews it on its next request"
+          continue
+        fi
+        body=$(printf 'header = "Authorization: Bearer %s"\n' "$token" |
+          curl -fsS --max-time 15 --config - -A "$agent" -H 'anthropic-beta: oauth-2025-04-20' "$url") || body=""
+        token=""
+        if ! resets=$(printf '%s' "$body" | jq -ce '.cedar_ember | select(type == "object") | {
+            eligible, ineligible_reason, cooldown_until, at: (now | floor),
+            grants: [.grants[]? | {id, label, type, resets_left, resets_total, usable_now, ends_at, unavailable_reason}]
+          }' 2>/dev/null); then
+          echo "$dir: no limit-reset status in the reply" >&2
+          continue
+        fi
+        printf '%s\n' "$resets" > "$dir/limit-resets.json.$$" && mv -f "$dir/limit-resets.json.$$" "$dir/limit-resets.json"
+        printf '%s' "$resets" | jq -r --arg dir "$dir" '"\($dir): \([.grants[].resets_left // 0] | add // 0) reset(s) left"'
+      done
+    '';
+  };
+#+end_src
+
 #+begin_src nix
   emacs-state = pkgs.writeShellApplication {
     name = "claude-emacs-state";
@@ -1772,7 +1842,29 @@ about this configuration.
     serena-shared
     mr-size
     claudeWork
-  ];
+  ]
+  ++ lib.optional pkgs.stdenv.hostPlatform.isDarwin limitResets;
+#+end_src
+
+* The limit-reset count, kept fresh
+
+=claude-limit-resets= (above, on the Macs: it reads the macOS keychain) runs
+at login and every fifteen minutes after, at background priority. Only what
+goes wrong is logged, to =~/Library/Logs/claude-limit-resets.log=; a run by
+hand prints the count.
+
+#+begin_src nix
+  launchd.agents.claude-limit-resets = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+    enable = true;
+    config = {
+      ProgramArguments = [ (lib.getExe limitResets) ];
+      StartInterval = 900;
+      RunAtLoad = true;
+      ProcessType = "Background";
+      StandardOutPath = "/dev/null";
+      StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/claude-limit-resets.log";
+    };
+  };
 #+end_src
 
 * Ensure uv-installed tools (serena-hooks, etc.) are on PATH for

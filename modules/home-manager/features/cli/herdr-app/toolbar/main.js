@@ -66,6 +66,30 @@ function usageOf(json) {
   return { five: five.used, fiveAt: five.at, week: week.used, weekAt: week.at };
 }
 
+// limit-resets.json, kept by claude-limit-resets (claude.org): the free limit
+// resets the account holds. A grant's kind is named as /limit-reset names it.
+function resetsOf(json) {
+  const r = JSON.parse(json);
+  const grants = (r?.grants ?? []).filter((g) => (g.resets_left ?? 0) > 0 && !(g.ends_at && Date.parse(g.ends_at) <= Date.now()));
+  if (!grants.length) return null;
+  const kind = (g) => (/\bFable\b/.test(g.label ?? "") ? "Fable" : { session: "5-hour", weekly: "weekly", full: "full" }[g.type] ?? "limit");
+  const kinds = [...new Set(grants.map(kind))];
+  return {
+    left: grants.reduce((n, g) => n + g.resets_left, 0),
+    usable: grants.filter((g) => g.usable_now).reduce((n, g) => n + g.resets_left, 0),
+    kind: kinds.length === 1 ? kinds[0] : null,
+    grants: grants.map((g) => ({ ...g, kind: kind(g) })),
+    at: r.at ? r.at * 1000 : null,
+  };
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+function dateText(at) {
+  if (!at) return "?";
+  const d = new Date(at);
+  return `${MONTHS[d.getMonth()]} ${d.getDate()}${d.getFullYear() === new Date().getFullYear() ? "" : " " + d.getFullYear()}`;
+}
+
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 function dayTime(at) {
   if (!at) return "?";
@@ -91,6 +115,7 @@ export default class Toolbar extends View {
     this.model = {};
     this.account = {};
     this.usage = {};
+    this.resets = {};
     if (checking()) return;
     cx.timer.every(3000, (cx) => this.pollMusic(cx));
     cx.timer.every(5000, (cx) => this.pollModel(cx));
@@ -191,6 +216,8 @@ export default class Toolbar extends View {
       if (dir) {
         const u = await exec("cat", [`${dir}/usage.json`], { on, timeout: 10000 }).catch(() => null);
         try { if (u?.code === 0) this.usage[dir + "|" + (on ?? "")] = usageOf(u.stdout); } catch {}
+        const g = await exec("cat", [`${dir}/limit-resets.json`], { on, timeout: 10000 }).catch(() => null);
+        try { this.resets[dir + "|" + (on ?? "")] = g?.code === 0 ? resetsOf(g.stdout) : null; } catch {}
       }
       cx.notify();
     });
@@ -218,6 +245,7 @@ export default class Toolbar extends View {
     const acct = this.agent && this.account[this.agent];
     const machineOf = this.agent?.includes("/") ? this.agent.split("/")[0] : "";
     const use = acct?.dir ? this.usage[acct.dir + "|" + machineOf] : null;
+    const free = acct?.dir ? this.resets[acct.dir + "|" + machineOf] : null;
     const music = this.music;
     const sep = () => div().w(1).h(14).bg(t.border);
 
@@ -247,6 +275,14 @@ export default class Toolbar extends View {
             () => exec("/usr/bin/open", ["https://claude.ai/settings/usage"]).catch(() => {}),
             `Limits used on this account: 5-hour window resets ${dayTime(use.fiveAt)} (in ${untilText(use.fiveAt)}), weekly ${dayTime(use.weekAt)} (in ${untilText(use.weekAt)}). Click: usage page`));
         })
+        .when(Boolean(free), (el) => el.child(this.chip(t, "tb-resets",
+          `⟲ ${free.left} ${free.kind ?? "free"} reset${free.left === 1 ? "" : "s"}`,
+          free.usable ? t.done : t.dim, () => {},
+          [
+            "Free limit resets on this account; spend one with /limit-reset in Claude.",
+            ...free.grants.map((g) => `${g.kind} reset: ${g.resets_left} of ${g.resets_total}, ${g.usable_now ? "usable now" : g.unavailable_reason ?? "not usable yet"}, until ${dateText(Date.parse(g.ends_at))}. ${g.label ?? ""}`),
+            `Checked ${dayTime(free.at)}.`,
+          ].join("\n"))))
         .child(this.chip(t, "tb-model", `◆ ${m.model}`, t.foreground, leader(["a", "m"]), "Model of the focused Claude (⌘; a m)"))
         .child(this.chip(t, "tb-effort", `◔ ${m.effort}`, t.foreground, leader(["a", "E"]), "Effort of the focused Claude (⌘; a E)"))
         .child(sep()))

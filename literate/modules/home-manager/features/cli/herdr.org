@@ -297,6 +297,14 @@ you). On the right:
   them in the account's =usage.json= (=claude.org=), so the chip reads that
   file on the agent's machine, and a window whose reset has passed since the
   file was written shows as empty rather than as its old figure.
+  After it, the free limit resets the account still holds, such as a model
+  launch's Fable reset: =⟲ 2 Fable resets=, green while one can be spent now.
+  The tooltip lists each grant, how many it has left, until when, and that
+  =/limit-reset= in Claude spends one. Claude Code does not hand those to the
+  status line, so =claude-limit-resets= (=claude.org=) asks for them every
+  fifteen minutes and keeps them in the account's =limit-resets.json=, which
+  the chip reads like =usage.json=; with none left, or no file, there is no
+  chip.
 - Spotify: previous, play or pause, next, and what is playing, through
   =spotify-ctl= (=pkgs/spotify-ctl.py=), the Web API client the Emacs mode
   line and the menu bar read. It reaches whichever Connect device is active,
