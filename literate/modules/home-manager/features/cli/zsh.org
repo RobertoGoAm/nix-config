@@ -294,7 +294,12 @@
         # about this flake.lock, and the Macs still activate without them. A
         # build that runs and fails still stops every activation, as before.
         _nix_reachable() { ssh -o ConnectTimeout=5 -o BatchMode=yes "$1" true 2>/dev/null; }
-        local sync='cd ~/nix-config && git checkout -q -- flake.lock && git fetch -q origin && git merge --ff-only -q origin/master'
+        # Activation rewrites the Work VDI installer files in the checkout (the
+        # top level of portable/work-vdi and its helpers) from the lock it was
+        # built with, which is this Mac's and can be newer than the commit, so
+        # they are set aside with the lock: the next switch writes them again.
+        # The generator sources under portable/work-vdi/export are left alone.
+        local sync='cd ~/nix-config && git checkout -q -- flake.lock ":(glob)portable/work-vdi/*" portable/work-vdi/helpers && git fetch -q origin && git merge --ff-only -q origin/master'
         if _nix_reachable vulcan; then
           { ssh vulcan "$sync" && scp -q "$HOME/nix-config/flake.lock" vulcan:nix-config/flake.lock &&
             ssh vulcan 'cd ~/nix-config && nix build --impure --no-link --print-out-paths .#darwinConfigurations.vulcan.system'; } \
