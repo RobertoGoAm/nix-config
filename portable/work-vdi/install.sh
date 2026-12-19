@@ -360,7 +360,7 @@ end},
 {"numToStr/Comment.nvim",lazy=false,config=function()
 require("Comment").setup({})
 end},
-{"stevearc/conform.nvim",lazy=false,commit="a4938f667f36de219b97becb363c6d2296150ef2",config=function()
+{"stevearc/conform.nvim",lazy=false,commit="d016443b1275c990cb7b278777e1129ee403191f",config=function()
 local formatters={}
 for _,kind in ipairs({'php','xml','blade'}) do
   local format_kind=kind
@@ -460,7 +460,7 @@ end},
 require("lsp-format").setup({})
 end},
 {"onsails/lspkind.nvim",lazy=false,commit="c7274c48137396526b59d86232eabcdc7fed8a32"},
-{"nvimdev/lspsaga.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},commit="4ebacf8139dea3e63ab8b047f60f7dd1a9a92623",config=function()
+{"nvimdev/lspsaga.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},commit="509a0f9ff1f9f976cdab2744393af4a265dca7d5",config=function()
 require("lspsaga").setup({["beacon"]={["enable"]=true},["code_action"]={["extend_git_signs"]=false,["keys"]={["exec"]="<CR>",["quit"]={"<Esc>","q"}},["num_shortcut"]=true,["only_in_cursor"]=true,["show_server_name"]=true},["diagnostic"]={["border_follow"]=true,["diagnostic_only_current"]=false,["show_code_action"]=true},["hover"]={["open_link"]="<localleader>gx"},["implement"]={["enable"]=false},["lightbulb"]={["enable"]=false,["sign"]=false,["virtual_text"]=true},["outline"]={["auto_close"]=true,["auto_preview"]=true,["close_after_jump"]=true,["keys"]={["jump"]="e",["quit"]="q",["toggle_or_jump"]="o"},["layout"]="normal",["win_position"]="right"},["rename"]={["auto_save"]=false,["keys"]={["exec"]="<CR>",["quit"]={"<C-k>","<Esc>"},["select"]="x"}},["scroll_preview"]={["scroll_down"]="<C-t>",["scroll_up"]="<C-b>"},["symbol_in_winbar"]={["enable"]=true},["ui"]={["border"]="rounded",["code_action"]="💡"}})
 end},
 {"nvim-lualine/lualine.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},config=function()
@@ -725,7 +725,7 @@ end},
 {"smoka7/multicursors.nvim",lazy=false,dependencies={"nvimtools/hydra.nvim"},commit="72225ea9e4443c3f4b9df91d0193e07c4ee8d382",config=function()
 require("multicursors").setup({})
 end},
-{"SmiteshP/nvim-navbuddy",lazy=false,dependencies={"SmiteshP/nvim-navic","MunifTanjim/nui.nvim"},commit="a34786c77a528519f6b8a142db7609f6e387842d",config=function()
+{"SmiteshP/nvim-navbuddy",lazy=false,dependencies={"SmiteshP/nvim-navic","MunifTanjim/nui.nvim"},commit="6ad04b7269d6f3f8f6c1aa044af39c23dc3ceaac",config=function()
 require("nvim-navbuddy").setup({["lsp"]={["auto_attach"]=true},["mappings"]={["0"]="root",["<C-s>"]="hsplit",["<C-v>"]="vsplit",["<enter>"]="select",["<esc>"]="close",["A"]="append_scope",["E"]="move_up",["F"]="fold_delete",["L"]="insert_scope",["N"]="move_down",["V"]="visual_scope",["Y"]="yank_scope",["a"]="append_name",["c"]="comment",["d"]="delete",["e"]="previous_sibling",["f"]="fold_create",["h"]="parent",["i"]="children",["l"]="insert_name",["n"]="next_sibling",["o"]="select",["q"]="close",["r"]="rename",["s"]="toggle_preview",["v"]="visual_name",["y"]="yank_name"}})
 end},
 {"nvim-neotest/neotest",lazy=false,dependencies={"nvim-lua/plenary.nvim","nvim-neotest/nvim-nio","antoinemadec/FixCursorHold.nvim","nvim-treesitter/nvim-treesitter","nvim-neotest/neotest-jest","marilari88/neotest-vitest","thenbe/neotest-playwright"},dependencies={"nvim-lua/plenary.nvim","nvim-neotest/nvim-nio","antoinemadec/FixCursorHold.nvim","nvim-treesitter/nvim-treesitter","nvim-neotest/neotest-jest","marilari88/neotest-vitest","thenbe/neotest-playwright","mfussenegger/nvim-dap"},config=function()
@@ -844,7 +844,7 @@ end},
 require("refactoring").setup({})
 end},
 {"tpope/vim-repeat",lazy=false,commit="65846025c15494983dafe5e3b46c8f88ab2e9635"},
-{"b0o/SchemaStore.nvim",lazy=false,commit="966d58c6cf5007a5ba3f668956a8a14c98aac34a"},
+{"b0o/SchemaStore.nvim",lazy=false,commit="fedd44cc5302fb574bee8342e076df752d3873e8"},
 {"dstein64/nvim-scrollview",lazy=false,dependencies={},commit="ce007c654e6af5f9dc5a8c92ea300e623fface1a",config=function()
 require("scrollview").setup({})
 end},
@@ -895,7 +895,7 @@ end},
 {"akinsho/toggleterm.nvim",lazy=false,commit="9a88eae817ef395952e08650b3283726786fb5fb",config=function()
 require("toggleterm").setup({["winbar"]={["enable"]=false}})
 end},
-{"nvim-treesitter/nvim-treesitter",lazy=false,commit="a7250f678e38943f12cd72c6d962ad564626c0aa",branch='main',build=function() if (vim.fn.executable('cc')==1 or vim.fn.executable('gcc')==1 or vim.fn.executable('clang')==1) and vim.fn.executable('tree-sitter')==1 then vim.cmd('TSUpdate') else vim.notify('Grammar builds skipped: install a C compiler and tree-sitter CLI, then rerun the installer.',vim.log.levels.WARN) end end,config=function()
+{"nvim-treesitter/nvim-treesitter",lazy=false,commit="194492ac65136f5ad94e1815624cc8c2c59851c1",branch='main',build=function() if (vim.fn.executable('cc')==1 or vim.fn.executable('gcc')==1 or vim.fn.executable('clang')==1) and vim.fn.executable('tree-sitter')==1 then vim.cmd('TSUpdate') else vim.notify('Grammar builds skipped: install a C compiler and tree-sitter CLI, then rerun the installer.',vim.log.levels.WARN) end end,config=function()
 require('nvim-treesitter').setup({})
 vim.api.nvim_create_autocmd('FileType',{callback=function(args)
   local ok=pcall(vim.treesitter.start,args.buf)
@@ -906,7 +906,7 @@ vim.api.nvim_create_autocmd('FileType',{callback=function(args)
   end
 end})
 end},
-{"nvim-treesitter/nvim-treesitter-textobjects",lazy=false,dependencies={"nvim-treesitter/nvim-treesitter"},commit="5ca4aaa6efdcc59be46b95a3e876300cfead05ef",branch='main',config=function()
+{"nvim-treesitter/nvim-treesitter-textobjects",lazy=false,dependencies={"nvim-treesitter/nvim-treesitter"},commit="5c7b0263797dfd1bd6202f2b219f3b53a80b2187",branch='main',config=function()
 require('nvim-treesitter-textobjects').setup({select={lookahead=true}})
 vim.keymap.set({"x","o"},"aa",function() require("nvim-treesitter-textobjects.select").select_textobject("@parameter.outer","textobjects") end)
 vim.keymap.set({"x","o"},"ac",function() require("nvim-treesitter-textobjects.select").select_textobject("@class.outer","textobjects") end)
@@ -932,7 +932,7 @@ end},
 {"folke/trouble.nvim",lazy=false,commit="2013559c707ee997a205b29fb21cdde058bb9ad7",config=function()
 require("trouble").setup({})
 end},
-{"windwp/nvim-ts-autotag",lazy=false,commit="d7220b55e16ed3c04e88086256def5d282429493",config=function()
+{"windwp/nvim-ts-autotag",lazy=false,commit="dbecc3dacf47cfb6a68c444fc2243034986a61ee",config=function()
 require("nvim-ts-autotag").setup({})
 end},
 {"folke/twilight.nvim",lazy=false,commit="664e752f4a219801265cc3fc18782b457b58c1e1",config=function()
