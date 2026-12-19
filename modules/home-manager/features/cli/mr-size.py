@@ -875,7 +875,7 @@ def decision_request(x, stale):
 
 # --- hooks -------------------------------------------------------------------
 
-GIT_RE = r"(^|[;&|(])\s*(\w+=\S*\s+)*(rtk\s+)?git(\s+-C\s+\S+)?\s+"
+GIT_RE = r"(^|[;&|(])\s*(\w+=\S*\s+)*git(\s+-C\s+\S+)?\s+"
 MR_RES = {
     "glab": re.compile(r"glab\s+mr\s+create"),
     "gh": re.compile(r"gh\s+pr\s+create"),

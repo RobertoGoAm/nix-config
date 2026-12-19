@@ -29,10 +29,6 @@ let
   # =~/.claude/claude-hud.json= holds the display config and is left
   # unmanaged, so it stays editable without a rebuild.
 
-  rtk-shim = pkgs.writeShellScriptBin "rtk" ''
-    exec /opt/homebrew/bin/rtk "$@"
-  '';
-
   hud = pkgs.fetchFromGitHub {
     owner = "jarrodwatts";
     repo = "claude-hud";
@@ -567,7 +563,6 @@ let
   sharedEntries = [
     "settings.json"
     "CLAUDE.md"
-    "RTK.md"
     "skills"
     "commands"
     "agents"
@@ -627,11 +622,6 @@ in
 
           "Bash(ls)"
           "Bash(ls *)"
-
-          # NOTE: to bypass the rtk `ls`→`rtk ls` rewrite for raw output, use
-
-          # `rtk proxy ls …` (allow-listed via `Bash(rtk proxy *)`), NOT `/bin/ls`.
-
           "Bash(pwd)"
           "Bash(cd *)"
           "Bash(echo *)"
@@ -645,6 +635,8 @@ in
           "Bash(which *)"
           "Bash(file *)"
           "Bash(stat *)"
+          "Bash(shasum *)"
+          "Bash(node --check *)"
           "Bash(du *)"
           "Bash(df *)"
           "Bash(tree *)"
@@ -810,77 +802,6 @@ in
           "Bash(gh variable get *)"
           "Bash(gh variable set *)"
 
-          # rtk proxy: wildcard allowed per user decision (consolidate rtk...
-
-          # rtk proxy: wildcard allowed per user decision (consolidate rtk allows here).
-          # ⚠ TRADEOFF: `rtk proxy <cmd>` bypasses the rtk output filter AND the deny
-          # list (e.g. `rtk proxy git push --force` would NOT be blocked). The scoped
-          # forms below are now redundant but kept for documentation.
-
-          "Bash(rtk proxy *)"
-          "Bash(rtk proxy gh run view *)"
-          "Bash(rtk proxy gh run list *)"
-          "Bash(rtk proxy gh api *)"
-          "Bash(rtk proxy gh pr view *)"
-          "Bash(rtk proxy gh pr checks *)"
-          "Bash(rtk proxy pnpm lint)"
-          "Bash(rtk proxy pnpm lint *)"
-
-          # filesystem / search / inspect (pure read-only)
-
-          "Bash(rtk ls)"
-          "Bash(rtk ls *)"
-          "Bash(rtk tree)"
-          "Bash(rtk tree *)"
-          "Bash(rtk cat *)"
-          "Bash(rtk find *)"
-          "Bash(rtk grep *)"
-          "Bash(rtk rg *)"
-          "Bash(rtk diff *)"
-          "Bash(rtk env)"
-          "Bash(rtk json *)"
-
-          # git under rtk — read-only subcommands + add/commit (writes). push...
-
-          # git under rtk — read-only subcommands + add/commit (writes). push is NOT
-          # here: it's per-project local, and force/delete are denied below (incl. rtk).
-
-          "Bash(rtk git status)"
-          "Bash(rtk git status *)"
-          "Bash(rtk git log)"
-          "Bash(rtk git log *)"
-          "Bash(rtk git diff)"
-          "Bash(rtk git diff *)"
-          "Bash(rtk git show *)"
-          "Bash(rtk git branch)"
-          "Bash(rtk git branch *)"
-          "Bash(rtk git add *)"
-          "Bash(rtk git commit *)"
-
-          # gh — read-only subcommands only
-
-          "Bash(rtk gh pr list)"
-          "Bash(rtk gh pr list *)"
-          "Bash(rtk gh pr view *)"
-          "Bash(rtk gh pr checks *)"
-          "Bash(rtk gh issue list)"
-          "Bash(rtk gh issue list *)"
-          "Bash(rtk gh run list)"
-          "Bash(rtk gh run list *)"
-          "Bash(rtk gh run view *)"
-
-          # docker — read-only subcommands only
-
-          "Bash(rtk docker ps)"
-          "Bash(rtk docker ps *)"
-          "Bash(rtk docker images)"
-          "Bash(rtk docker images *)"
-          "Bash(rtk docker logs *)"
-          "Bash(rtk docker compose ps *)"
-          "Bash(rtk docker compose logs *)"
-          "Bash(node --check *)"
-          "Bash(shasum *)"
-
           # Makefile dev loop (non-destructive targets only). Deliberately NOT
 
           # `make dev-reset` (drops the DB volume) and NOT `make *` — destructive
@@ -974,8 +895,7 @@ in
           # ── Formatter (direct prettier invocation) ───────────────────────
 
           # `pnpm format` / `pnpm exec *` are covered above. These cover direct
-          # prettier runs — including the ./node_modules/.bin form used when the
-          # rtk hook mangles bare `prettier` / `npx prettier` (returns no output).
+          # prettier runs, including the ./node_modules/.bin form.
 
           "Bash(prettier *)"
           "Bash(npx prettier *)"
@@ -1457,17 +1377,7 @@ in
         # hook calling either by name gets =command not found= and reports it as a
         # non-blocking status code on every single tool call.
 
-        # So rtk is named at its Homebrew prefix -- fixed at =/opt/homebrew= on Apple
-        # Silicon, and the formula is declared in homebrew.brews -- and node comes from
-        # the store, where it needs no PATH at all.
-
-        # Naming the hook's own copy is only half of it. What the hook returns is an
-        # =updatedInput= of =rtk <the original command>=, and that runs in the same
-        # kind of shell the hook did, so rtk has to answer to its bare name as well.
-        # =rtk-shim= puts it in the profile, which is on every PATH here, rather than
-        # =/opt/homebrew/bin= as a whole: that directory holds 210 entries, ffmpeg and
-        # openssl and gettext among them, and none of those should be shadowing the
-        # store's copies.
+        # So node comes from the store, where it needs no PATH at all.
 
         # That rule is what lets a second gate live here as one line. =mr-size= asks
         # whether a change can be reviewed in a sitting; it says nothing about
@@ -1521,11 +1431,6 @@ in
           {
             matcher = "Bash";
             hooks = [
-              {
-                type = "command";
-                command = "/opt/homebrew/bin/rtk hook claude";
-                description = "RTK token-killer proxy — rewrites Bash calls for token savings";
-              }
               {
                 type = "command";
                 command = "bash $HOME/.claude/pipeline/scripts/hook-allow-safe-compound.sh 2>/dev/null || true";
@@ -1644,7 +1549,6 @@ in
 
   home.packages = [
     (pkgs.callPackage ../../../../pkgs/claude-stats.nix { })
-    rtk-shim
     serena-shared
     mr-size
     claudeWork

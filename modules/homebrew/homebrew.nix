@@ -12,14 +12,6 @@
     autoMigrate = true;
   };
 
-  # rtk: the token-optimising CLI proxy the Claude Code hooks rewrite...
-
-  # rtk: the token-optimising CLI proxy the Claude Code hooks rewrite through.
-  # Resolves to homebrew/core — same upstream as the old rtk-ai/tap formula,
-  # Apache-2.0 and bottled, and ahead of the version that tap pinned.
-
-  homebrew.brews = [ "rtk" ];
-
   # Declaring a cask only ever installed it; rebuilds left the version...
 
   # Declaring a cask only ever installed it; rebuilds left the version alone and
