@@ -47,9 +47,11 @@ The model half, splitting, cutting and finding marked runs, lives in
 =tuicr-chunks.rs= and is appended to =src/model/diff_types.rs=, where its tests
 run with tuicr's own. The app half, the selection handler and the re-cut, lives
 in =tuicr-chunks-visual.rs= and is appended to =src/app/visual.rs=. The rest are
-one-line hooks: =R= in the visual key map and its handler, the call at the top
-of =rebuild_annotations=, the extra keys the load keeps, and the visual-mode
-hint and help line. Every substitution fails the build if its anchor changes.
+one-line hooks: =R= in the visual key map (and in the tests that list every
+default key and every mode's hint line) and its handler, the call at the top of
+=rebuild_annotations=, the extra keys kept when a diff loads and when a pull
+request's review moves to its new head, and the visual-mode hint and help line.
+Every substitution fails the build if its anchor changes.
 
 Two of tuicr's parser tests read their lines from the first hunk, and one of
 those hunks now arrives as two pieces. They check how lines are parsed, not
@@ -81,9 +83,12 @@ final: prev: {
         'let lines = &files[0].hunks[0].lines;' \
         'let lines: Vec<_> = files[0].hunks.iter().flat_map(|hunk| &hunk.lines).collect();'
 
-      substituteInPlace src/input/keybindings.rs --replace-fail \
-        "(KeyCode::Char('c'), KeyModifiers::NONE) => Action::AddRangeComment," \
-        "(KeyCode::Char('R'), _) => Action::ToggleHunkReviewed, (KeyCode::Char('c'), KeyModifiers::NONE) => Action::AddRangeComment,"
+      substituteInPlace src/input/keymap.rs --replace-fail \
+        'B::new(K::Visual, "s", A::AddRangeSuggestion),' \
+        'B::new(K::Visual, "s", A::AddRangeSuggestion), B::new(K::Visual, "<*-R>", A::ToggleHunkReviewed),'
+      substituteInPlace src/app/tests/default_keys_tests.rs --replace-fail \
+        "bind([ch('s')], A::AddRangeSuggestion)," \
+        "bind([ch('s')], A::AddRangeSuggestion), bind([ch('R')], A::ToggleHunkReviewed),"
       substituteInPlace src/handler.rs --replace-fail \
         'Action::ExitMode => app.exit_visual_mode(),' \
         'Action::ToggleHunkReviewed => app.mark_visual_selection_reviewed(), Action::ExitMode => app.exit_visual_mode(),'
@@ -93,9 +98,15 @@ final: prev: {
       substituteInPlace src/model/review.rs --replace-fail \
         'let valid_hunks: BTreeSet<_> = file.hunk_review_keys().into_iter().collect();' \
         'let mut valid_hunks: BTreeSet<_> = file.hunk_review_keys().into_iter().collect(); valid_hunks.extend(file.reviewed_range_keys(&review.reviewed_hunks));'
+      substituteInPlace src/app/session.rs --replace-fail \
+        'let valid_hunks: HashSet<_> = file.hunk_review_keys().into_iter().collect();' \
+        'let mut valid_hunks: HashSet<_> = file.hunk_review_keys().into_iter().collect(); valid_hunks.extend(file.reviewed_range_keys(&previous_review.reviewed_hunks));'
       substituteInPlace src/ui/status_bar.rs --replace-fail \
-        's suggest \u{00b7} y yank' \
-        's suggest \u{00b7} R reviewed \u{00b7} y yank'
+        '(&[A::AddRangeSuggestion], "suggest"),' \
+        '(&[A::AddRangeSuggestion], "suggest"), (&[A::ToggleHunkReviewed], "reviewed"),'
+      substituteInPlace src/ui/status_bar.rs --replace-fail \
+        's suggest · y yank · v/esc cancel' \
+        's suggest · R reviewed · y yank · v/esc cancel'
       substituteInPlace src/ui/help_popup.rs --replace-fail \
         'Span::raw("Create comment for selected range"),' \
         'Span::raw("Create comment for selected range; R marks it reviewed"),'

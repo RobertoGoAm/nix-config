@@ -5,12 +5,14 @@
 /// text being typed (a comment, a `:` command, a `/` search, a filter prompt).
 fn colemak_positions(app: &App, event: Event) -> Event {
     use crossterm::event::{KeyCode, KeyModifiers};
+    use tuicr::app::InputMode;
     let typing = matches!(
         app.input_mode,
         InputMode::Command | InputMode::Search | InputMode::Comment
     ) || app.file_tree_prompt_editing()
         || app.pr_filter_editing()
-        || app.theme_picker_filtering();
+        || app.theme_picker_filtering()
+        || app.file_picker_filtering();
     match event {
         Event::Key(mut key)
             if !typing && (key.modifiers - KeyModifiers::SHIFT).is_empty() =>

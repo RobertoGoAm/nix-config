@@ -14,7 +14,7 @@
 # =src/main.rs= reads an event, before the release tracking, the pending leader,
 # =z= and =d= prefixes and the per-mode key maps see it. Nothing is swapped while
 # text is being typed: in a comment, a =:= command, a =/= search, or a file-tree,
-# pull-request or theme filter prompt.
+# pull-request, theme or file-picker filter prompt.
 
 # The code lives beside this file in =tuicr-colemak.rs= and is appended to
 # =main.rs=; the one substitution that calls it fails the build if the line it
