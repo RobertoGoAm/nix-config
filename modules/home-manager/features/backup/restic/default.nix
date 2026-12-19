@@ -94,6 +94,16 @@ let
         pkgs.rsync
       ]
     }:/usr/bin:/bin
+
+    # The script keeps its own log rather than launchd, which only ever
+    # appends: past 10 MB the log is cut to its last megabyte before the run
+    # adds to it. Errors still go to launchd's restic-backup.err.log.
+    LOG="$HOME/Library/Logs/restic-backup.out.log"
+    if [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 10485760 ]; then
+      tail -c 1048576 "$LOG" > "$LOG.new" && mv -f "$LOG.new" "$LOG"
+    fi
+    exec >>"$LOG"
+
     REPO_FILE="$HOME/.config/restic/repository"
     export RESTIC_PASSWORD_FILE="$HOME/.config/restic/password"
 
@@ -243,8 +253,9 @@ let
     # Fast: trim the snapshot list to the rewind-friendly policy (no repack here).
     # --tag auto so any manual pre-refactor snapshots you make are left untouched.
     # Non-fatal, but never silent: a swallowed failure here is invisible for as
-    # long as it lasts, because the backup itself keeps succeeding.
-    rr forget --tag auto \
+    # long as it lasts, because the backup itself keeps succeeding. Quiet, as
+    # its table of every snapshot kept, run after run, is what filled the log.
+    rr forget --quiet --tag auto \
       --keep-within 3d --keep-daily 14 --keep-weekly 8 --keep-monthly 12 --keep-yearly 2 \
       2>&1 || echo "restic-backup: forget FAILED — retention is not being applied"
 
@@ -274,7 +285,6 @@ lib.mkIf enable {
       StartInterval = 1800;
       ProcessType = "Background";
       LowPriorityIO = true;
-      StandardOutPath = "${config.home.homeDirectory}/Library/Logs/restic-backup.out.log";
       StandardErrorPath = "${config.home.homeDirectory}/Library/Logs/restic-backup.err.log";
     };
   };
