@@ -234,6 +234,7 @@
       overlays = [
         outputs.overlays.browser-gt-extension
         outputs.overlays.check-pins
+        outputs.overlays.checkov
         outputs.overlays.container-picker
         outputs.overlays.lit-tangle
         outputs.overlays.nix-preflight

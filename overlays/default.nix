@@ -53,6 +53,10 @@
 
   opengrep = import ./opengrep.nix;
 
+  # checkov: skips the one secrets test that times itself
+
+  checkov = import ./checkov.nix;
+
   # When applied, the unstable nixpkgs set (declared in the flake...
 
   # When applied, the unstable nixpkgs set (declared in the flake inputs) will

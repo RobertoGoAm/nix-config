@@ -184,6 +184,7 @@
             inherit system;
             overlays = [
               outputs.overlays.check-pins
+              outputs.overlays.checkov
               outputs.overlays.lit-tangle
               outputs.overlays.opengrep
               outputs.overlays.tuicr-colemak

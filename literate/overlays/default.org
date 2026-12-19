@@ -82,6 +82,12 @@ lit-tangle: regenerates this repo's .nix from the literate org sources.
   opengrep = import ./opengrep.nix;
 #+end_src
 
+* checkov: skips the one secrets test that times itself
+
+#+begin_src nix
+  checkov = import ./checkov.nix;
+#+end_src
+
 * When applied, the unstable nixpkgs set (declared in the flake...
 
 When applied, the unstable nixpkgs set (declared in the flake inputs) will
