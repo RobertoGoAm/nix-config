@@ -277,7 +277,7 @@ require('lazy').setup({
     }
   end
 }); vim.cmd.colorscheme('tokyonight') end},
-{"stevearc/aerial.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},tag="v4.0.0",config=function()
+{"stevearc/aerial.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},tag="v4.1.0",config=function()
 require("aerial").setup({["close_on_select"]=true})
 end},
 {"rmagatti/auto-session",lazy=false,commit="02a5588f677970a9bc784115c62bef9e5855499b",config=function()
@@ -350,7 +350,7 @@ cmp.setup.cmdline({'/','?'}, {mapping=cmp.mapping.preset.cmdline(), sources={{na
 cmp.setup.cmdline(':', {mapping=cmp.mapping.preset.cmdline(), sources=cmp.config.sources({{name='path'}},{{name='cmdline'}})})
 end},
 {"hrsh7th/cmp-emoji",lazy=false,commit="e8398e2adf512a03bb4e1728ca017ffeac670a9f"},
-{"petertriho/cmp-git",lazy=false,commit="fe2c6e5c2df760c7ba1b3e2332c090c7f6ba8ee7",config=function()
+{"petertriho/cmp-git",lazy=false,commit="3560afaa037ccca9fb7c5806c198e9525498c9bc",config=function()
 require("cmp_git").setup({})
 end},
 {"f3fora/cmp-spell",lazy=false,commit="694a4e50809d6d645c1ea29015dad0c293f019d6"},
@@ -360,7 +360,7 @@ end},
 {"numToStr/Comment.nvim",lazy=false,config=function()
 require("Comment").setup({})
 end},
-{"stevearc/conform.nvim",lazy=false,commit="016802de402556da54c36bd7359b441266b01cdd",config=function()
+{"stevearc/conform.nvim",lazy=false,commit="a4938f667f36de219b97becb363c6d2296150ef2",config=function()
 local formatters={}
 for _,kind in ipairs({'php','xml','blade'}) do
   local format_kind=kind
@@ -414,11 +414,11 @@ end},
 {"RRethy/vim-illuminate",lazy=false,commit="1cc33d347c574c3bd21a4852fc9ffed677c1c58c",config=function()
 require('illuminate').configure({})
 end},
-{"lukas-reineke/indent-blankline.nvim",lazy=false,tag="v3.10.1",config=function()
+{"lukas-reineke/indent-blankline.nvim",lazy=false,tag="v3.11.1",config=function()
 require("ibl").setup({["exclude"]={["buftypes"]={"terminal","quickfix"},["filetypes"]={"","checkhealth","dashboard","help","lspinfo","packer","TelescopePrompt","TelescopeResults","yaml","markdown","text","gitcommit"}}})
 end},
 {"pta2002/intellitab.nvim",lazy=false,commit="955af8d74b07109d36729c623cb1bb232e25e16e"},
-{"neovim/nvim-lspconfig",lazy=false,dependencies={"hrsh7th/cmp-nvim-lsp","b0o/SchemaStore.nvim"},tag="v2.12.0",config=function()
+{"neovim/nvim-lspconfig",lazy=false,dependencies={"hrsh7th/cmp-nvim-lsp","b0o/SchemaStore.nvim"},tag="v2.13.0",config=function()
 local capabilities = require('cmp_nvim_lsp').default_capabilities()
 local servers = {["bashls"]={["enable"]=true},["cssls"]={["enable"]=true},["eslint"]={["enable"]=true},["gopls"]={["enable"]=true},["hls"]={["enable"]=true,["installGhc"]=true},["html"]={["enable"]=true},["htmx"]={["enable"]=true},["jsonls"]={["enable"]=true},["lua_ls"]={["enable"]=true},["nixd"]={["enable"]=true,["settings"]={["formatting"]={["command"]={"nixfmt"}}}},["pyright"]={["enable"]=true},["tailwindcss"]={["enable"]=true},["ts_ls"]={["autostart"]=true,["enable"]=true,["extraOptions"]={["settings"]={["javascript"]={["inlayHints"]={["includeInlayEnumMemberValueHints"]=true,["includeInlayFunctionLikeReturnTypeHints"]=true,["includeInlayFunctionParameterTypeHints"]=true,["includeInlayParameterNameHints"]="all",["includeInlayParameterNameHintsWhenArgumentMatchesName"]=true,["includeInlayPropertyDeclarationTypeHints"]=true,["includeInlayVariableTypeHints"]=true,["includeInlayVariableTypeHintsWhenTypeMatchesName"]=true}},["typescript"]={["inlayHints"]={["includeInlayEnumMemberValueHints"]=true,["includeInlayFunctionLikeReturnTypeHints"]=true,["includeInlayFunctionParameterTypeHints"]=true,["includeInlayParameterNameHints"]="all",["includeInlayParameterNameHintsWhenArgumentMatchesName"]=true,["includeInlayPropertyDeclarationTypeHints"]=true,["includeInlayVariableTypeHints"]=true,["includeInlayVariableTypeHintsWhenTypeMatchesName"]=true}}}},["filetypes"]={"javascript","javascriptreact","javascript.jsx","typescript","typescriptreact","typescript.tsx"}},["volar"]={["enable"]=true},["yamlls"]={["enable"]=true},["jdtls"]={["enable"]=true},["intelephense"]={["enable"]=true},["lemminx"]={["enable"]=true},["ruff"]={["enable"]=true}}
 local vue_plugin = work_npm_package('@vue/typescript-plugin')
@@ -460,7 +460,7 @@ end},
 require("lsp-format").setup({})
 end},
 {"onsails/lspkind.nvim",lazy=false,commit="c7274c48137396526b59d86232eabcdc7fed8a32"},
-{"nvimdev/lspsaga.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},commit="cf6fc9473bba1d332eda9887855ea29ed9b37701",config=function()
+{"nvimdev/lspsaga.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},commit="4ebacf8139dea3e63ab8b047f60f7dd1a9a92623",config=function()
 require("lspsaga").setup({["beacon"]={["enable"]=true},["code_action"]={["extend_git_signs"]=false,["keys"]={["exec"]="<CR>",["quit"]={"<Esc>","q"}},["num_shortcut"]=true,["only_in_cursor"]=true,["show_server_name"]=true},["diagnostic"]={["border_follow"]=true,["diagnostic_only_current"]=false,["show_code_action"]=true},["hover"]={["open_link"]="<localleader>gx"},["implement"]={["enable"]=false},["lightbulb"]={["enable"]=false,["sign"]=false,["virtual_text"]=true},["outline"]={["auto_close"]=true,["auto_preview"]=true,["close_after_jump"]=true,["keys"]={["jump"]="e",["quit"]="q",["toggle_or_jump"]="o"},["layout"]="normal",["win_position"]="right"},["rename"]={["auto_save"]=false,["keys"]={["exec"]="<CR>",["quit"]={"<C-k>","<Esc>"},["select"]="x"}},["scroll_preview"]={["scroll_down"]="<C-t>",["scroll_up"]="<C-b>"},["symbol_in_winbar"]={["enable"]=true},["ui"]={["border"]="rounded",["code_action"]="💡"}})
 end},
 {"nvim-lualine/lualine.nvim",lazy=false,dependencies={"nvim-tree/nvim-web-devicons"},config=function()
@@ -731,7 +731,7 @@ end},
 {"nvim-neotest/neotest",lazy=false,dependencies={"nvim-lua/plenary.nvim","nvim-neotest/nvim-nio","antoinemadec/FixCursorHold.nvim","nvim-treesitter/nvim-treesitter","nvim-neotest/neotest-jest","marilari88/neotest-vitest","thenbe/neotest-playwright"},dependencies={"nvim-lua/plenary.nvim","nvim-neotest/nvim-nio","antoinemadec/FixCursorHold.nvim","nvim-treesitter/nvim-treesitter","nvim-neotest/neotest-jest","marilari88/neotest-vitest","thenbe/neotest-playwright","mfussenegger/nvim-dap"},config=function()
 require('neotest').setup({adapters={require('neotest-jest')({}),require('neotest-vitest')({}),require('neotest-playwright').adapter({})}})
 end},
-{"nvimtools/none-ls.nvim",lazy=false,dependencies={"nvim-lua/plenary.nvim","nvimtools/none-ls-extras.nvim"},commit="c4b82bb63b13856ba4d6b971b7aad3bb38fc6fe2",config=function()
+{"nvimtools/none-ls.nvim",lazy=false,dependencies={"nvim-lua/plenary.nvim","nvimtools/none-ls-extras.nvim"},commit="838f6f9df491bf0d3e5afc91866a052ed5d6e680",config=function()
 local null_ls=require('null-ls')
 local sources={}
 for _, kind in ipairs({'diagnostics','code_actions','formatting'}) do
@@ -753,7 +753,7 @@ end},
 {"windwp/nvim-autopairs",lazy=false,commit="3172f40c16563db871a58f20d205c710ad782311",config=function()
 require("nvim-autopairs").setup({})
 end},
-{"nvim-tree/nvim-tree.lua",lazy=false,tag="v1.19.0",config=function()
+{"nvim-tree/nvim-tree.lua",lazy=false,tag="v1.20.0",config=function()
 require("nvim-tree").setup({["actions"]={["open_file"]={["quit_on_open"]=true}},["git"]={["enable"]=true,["ignore"]=false,["show_on_dirs"]=true,["show_on_open_dirs"]=true},["modified"]={["enable"]=true,["show_on_dirs"]=true,["show_on_open_dirs"]=true},["on_attach"]=function(bufnr)
   local api = require('nvim-tree.api')
   local function opts(desc)
@@ -836,7 +836,7 @@ end},
 {"tris203/precognition.nvim",lazy=false,tag="v1.3.0",config=function()
 require("precognition").setup({["hints"]={["B"]={["prio"]=6,["text"]="B"},["Caret"]={["prio"]=2,["text"]="^"},["Dollar"]={["prio"]=1,["text"]="$"},["E"]={["prio"]=5,["text"]="K"},["MatchingPair"]={["prio"]=5,["text"]="%"},["W"]={["prio"]=7,["text"]="W"},["Zero"]={["prio"]=1,["text"]="0"},["b"]={["prio"]=9,["text"]="b"},["e"]={["prio"]=8,["text"]="k"},["w"]={["prio"]=10,["text"]="w"}},["startVisible"]=false})
 end},
-{"DrKJeff16/project.nvim",lazy=false,enabled=vim.env.WORK_VDI_BOOTSTRAP~='1',tag="v6.4.1-1",config=function()
+{"DrKJeff16/project.nvim",lazy=false,enabled=vim.env.WORK_VDI_BOOTSTRAP~='1',tag="v6.6.2-1",config=function()
 require("project").setup({})
 end},
 {"HiPhish/rainbow-delimiters.nvim",lazy=false},
@@ -844,8 +844,8 @@ end},
 require("refactoring").setup({})
 end},
 {"tpope/vim-repeat",lazy=false,commit="65846025c15494983dafe5e3b46c8f88ab2e9635"},
-{"b0o/SchemaStore.nvim",lazy=false,commit="98c0d97389a1d46d7ee442161e05e4175d3763ec"},
-{"dstein64/nvim-scrollview",lazy=false,dependencies={},commit="b9e6ee00e9e20330b426fbec47812c2213d371ca",config=function()
+{"b0o/SchemaStore.nvim",lazy=false,commit="966d58c6cf5007a5ba3f668956a8a14c98aac34a"},
+{"dstein64/nvim-scrollview",lazy=false,dependencies={},commit="ce007c654e6af5f9dc5a8c92ea300e623fface1a",config=function()
 require("scrollview").setup({})
 end},
 {"nvim-telescope/telescope.nvim",lazy=false,dependencies={"nvim-lua/plenary.nvim","nvim-telescope/telescope-file-browser.nvim","nvim-telescope/telescope-frecency.nvim","kkharji/sqlite.lua","nvim-telescope/telescope-project.nvim"},tag='v0.2.1',config=function()
@@ -895,7 +895,7 @@ end},
 {"akinsho/toggleterm.nvim",lazy=false,commit="9a88eae817ef395952e08650b3283726786fb5fb",config=function()
 require("toggleterm").setup({["winbar"]={["enable"]=false}})
 end},
-{"nvim-treesitter/nvim-treesitter",lazy=false,commit="29212d826054bb2948fa9d3a99eca9bf6a050eb2",branch='main',build=function() if (vim.fn.executable('cc')==1 or vim.fn.executable('gcc')==1 or vim.fn.executable('clang')==1) and vim.fn.executable('tree-sitter')==1 then vim.cmd('TSUpdate') else vim.notify('Grammar builds skipped: install a C compiler and tree-sitter CLI, then rerun the installer.',vim.log.levels.WARN) end end,config=function()
+{"nvim-treesitter/nvim-treesitter",lazy=false,commit="a7250f678e38943f12cd72c6d962ad564626c0aa",branch='main',build=function() if (vim.fn.executable('cc')==1 or vim.fn.executable('gcc')==1 or vim.fn.executable('clang')==1) and vim.fn.executable('tree-sitter')==1 then vim.cmd('TSUpdate') else vim.notify('Grammar builds skipped: install a C compiler and tree-sitter CLI, then rerun the installer.',vim.log.levels.WARN) end end,config=function()
 require('nvim-treesitter').setup({})
 vim.api.nvim_create_autocmd('FileType',{callback=function(args)
   local ok=pcall(vim.treesitter.start,args.buf)
@@ -929,7 +929,7 @@ vim.keymap.set({"n","x","o"},"[[",function() require("nvim-treesitter-textobject
 vim.keymap.set({"n","x","o"},"[m",function() require("nvim-treesitter-textobjects.move").goto_previous_start("@function.outer","textobjects") end)
 
 end},
-{"folke/trouble.nvim",lazy=false,commit="bd67efe408d4816e25e8491cc5ad4088e708a69a",config=function()
+{"folke/trouble.nvim",lazy=false,commit="2013559c707ee997a205b29fb21cdde058bb9ad7",config=function()
 require("trouble").setup({})
 end},
 {"windwp/nvim-ts-autotag",lazy=false,commit="d7220b55e16ed3c04e88086256def5d282429493",config=function()
@@ -952,7 +952,7 @@ end},
 {"hrsh7th/cmp-buffer",commit="b74fab3656eea9de20a9b8116afa3cfc4ec09657"},
 {"hrsh7th/cmp-calc",commit="5947b412da67306c5b68698a02a846760059be2e"},
 {"hrsh7th/cmp-cmdline",commit="d126061b624e0af6c3a556428712dd4d4194ec6d"},
-{"hrsh7th/cmp-nvim-lsp",commit="cbc7b02bb99fae35cb42f514762b89b5126651ef"},
+{"hrsh7th/cmp-nvim-lsp",commit="cd4ee08a988deb47ac3726f418fb27fe1a95729d"},
 {"hrsh7th/cmp-nvim-lsp-document-symbol",commit="f94f7ba948e32cd302caba1c2ca3f7c697fb4fcf"},
 {"hrsh7th/cmp-nvim-lsp-signature-help",commit="fd3e882e56956675c620898bf1ffcf4fcbe7ec84"},
 {"hrsh7th/cmp-path",commit="c642487086dbd9a93160e1679a1327be111cbc25"},
@@ -964,11 +964,11 @@ end},
 {"marilari88/neotest-vitest",commit="b0c265743c877058068dbc40d104ea5d40e6b257"},
 {"nvim-neotest/neotest-jest",commit="0e7979d51301dfae5ef839d771bd28cf593fde3f"},
 {"nvim-telescope/telescope-file-browser.nvim",commit="3610dc7dc91f06aa98b11dca5cc30dfa98626b7e"},
-{"nvim-telescope/telescope-frecency.nvim",commit="5479d8a269e30479280c59e44f805396127653e6"},
+{"nvim-telescope/telescope-frecency.nvim",commit="2f60a09c5f56fd5a6feaee5efcbf10548f61afde"},
 {"nvim-telescope/telescope-project.nvim",commit="8e11df94419e444601c09828dadf70890484e443"},
 {"nvimtools/hydra.nvim",tag="v1.0.3"},
 {"nvimtools/none-ls-extras.nvim",commit="9a8b8a9aeb43382e5aaf49b00b7cfb5d42d32118"},
-{"rafamadriz/friendly-snippets",commit="b4d01b0fdf3c9a549961c2f9ffe8dc09be166219"},
+{"rafamadriz/friendly-snippets",commit="7a1c9f7897a4eb078b157a04c7af81e5869215b1"},
 {"ray-x/cmp-treesitter",commit="958fcfa0d8ce46d215e19cc3992c542f576c4123"},
 {"saadparwaiz1/cmp_luasnip",commit="98d9cb5c2c38532bd9bdb481067b20fea8f32e90"},
 {"tamago324/cmp-zsh",commit="c24db8e58fac9006ec23d93f236749288d00dec9"},
