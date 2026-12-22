@@ -57,6 +57,10 @@
 
   checkov = import ./checkov.nix;
 
+  # claude-code: a newer release than nixpkgs carries
+
+  claude-code = import ./claude-code.nix;
+
   # When applied, the unstable nixpkgs set (declared in the flake...
 
   # When applied, the unstable nixpkgs set (declared in the flake inputs) will

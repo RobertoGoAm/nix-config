@@ -185,6 +185,7 @@
             overlays = [
               outputs.overlays.check-pins
               outputs.overlays.checkov
+              outputs.overlays.claude-code
               outputs.overlays.lit-tangle
               outputs.overlays.opengrep
               outputs.overlays.tuicr-colemak

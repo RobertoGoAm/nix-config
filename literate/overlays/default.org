@@ -88,6 +88,12 @@ lit-tangle: regenerates this repo's .nix from the literate org sources.
   checkov = import ./checkov.nix;
 #+end_src
 
+* claude-code: a newer release than nixpkgs carries
+
+#+begin_src nix
+  claude-code = import ./claude-code.nix;
+#+end_src
+
 * When applied, the unstable nixpkgs set (declared in the flake...
 
 When applied, the unstable nixpkgs set (declared in the flake inputs) will
